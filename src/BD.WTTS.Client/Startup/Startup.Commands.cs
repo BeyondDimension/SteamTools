@@ -149,12 +149,13 @@ partial class Startup // 自定义控制台命令参数
 #if WINDOWS
                 if (!WindowsPlatformServiceImpl.IsPrivilegedProcess)
                 {
-                    // 必须使用管理员权限进行操作
+                    // 优先尝试管理员权限执行；Store (MSIX) 下若无法直接提权则回退当前进程直接切换
                     var quotedAccount = account.Any(char.IsWhiteSpace) || account.Contains('"')
                         ? $"\"{account.Replace("\"", "\\\"")}\""
                         : account;
-                    await RunSelfAsAdministrator($"-clt steam -account {quotedAccount}");
-                    return;
+                    var elevated = await RunSelfAsAdministrator($"-clt steam -account {quotedAccount}");
+                    if (elevated != null || !DesktopBridge.IsRunningAsUwp)
+                        return;
                 }
 #endif
 
@@ -709,7 +710,8 @@ partial class Startup // 自定义控制台命令参数
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     async ValueTask<Process?> RunSelfAsAdministrator(string arguments)
     {
-        var processPath = Environment.ProcessPath;
+        var processPath = (DesktopBridge.IsRunningAsUwp ? DesktopBridgeHelper.TryGetAppExecutionAliasPath() : null)
+            ?? Environment.ProcessPath;
         processPath.ThrowIsNull();
         var process = await WindowsPlatformServiceImpl.StartAsAdministrator(processPath, arguments);
         return process;

@@ -193,13 +193,20 @@ public sealed partial class PlatformAccount
             }
 
             var accountName = acc.AccountName ?? acc.AccountId ?? string.Empty;
+            var appExecutionAliasPath = DesktopBridge.IsRunningAsUwp ? DesktopBridgeHelper.TryGetAppExecutionAliasPath() : null;
             var explorerPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            var canUseProtocol = BD.WTTS.Services.Implementation.WindowsPlatformServiceImpl.CanCustomUrlSchemeActivateCurrentApp(
+                DesktopBridge.IsRunningAsUwp,
+                processPath,
+                appExecutionAliasPath,
+                BD.WTTS.Services.Implementation.WindowsPlatformServiceImpl.QueryProtocolExecutable());
             var (targetPath, shortcutArgs) = ResolveAccountShortcutTarget(
                 accountName,
                 processPath,
                 DesktopBridge.IsRunningAsUwp,
-                DesktopBridge.IsRunningAsUwp ? DesktopBridgeHelper.TryGetAppExecutionAliasPath() : null,
-                File.Exists(explorerPath) ? explorerPath : null);
+                appExecutionAliasPath,
+                File.Exists(explorerPath) ? explorerPath : null,
+                canUseProtocol);
 
             await platformSwitcher.CreateLoginShortcut(
                 deskTopPath,
@@ -229,20 +236,22 @@ public sealed partial class PlatformAccount
         string processPath,
         bool isRunningAsUwp,
         string? appExecutionAliasPath,
-        string? explorerPath)
+        string? explorerPath,
+        bool canUseCustomUrlScheme = true)
     {
         var cliArgs = $"-clt steam -account {QuoteShortcutArgument(accountName)}";
 
         // 统一优先使用 spp:// 协议：通过 explorer.exe 触发 ShellExecute，
         // Store (MSIX) 版走 AppX 协议激活（无需 HKCR\spp\shell\open\command），
-        // 非 Store 版走 HKCU\Software\Classes\spp 协议命令。
-        if (!string.IsNullOrWhiteSpace(explorerPath))
+        // 非 Store 版在系统确实把 spp:// 路由给当前程序时走 HKCU\Software\Classes\spp。
+        if (canUseCustomUrlScheme && !string.IsNullOrWhiteSpace(explorerPath))
         {
             var protocolUri = $"{Constants.CUSTOM_URL_SCHEME}args/{Uri.EscapeDataString(cliArgs)}";
             return (explorerPath, $"\"{protocolUri}\"");
         }
 
-        // 仅当无法通过 explorer.exe 走 spp:// 协议时，才回退到直接启动参数
+        // 仅当 spp:// 无法路由到当前程序（例如同机安装了 Store 版导致 AppX 接管 spp://）
+        // 或 explorer.exe 不可用时，才回退到直接启动参数
         if (isRunningAsUwp && !string.IsNullOrWhiteSpace(appExecutionAliasPath))
         {
             return (appExecutionAliasPath, cliArgs);

@@ -146,7 +146,7 @@ Windows Registry Editor Version 5.00
 #if WINDOWS
     protected sealed override async ValueTask<bool> KillSteamProcess()
     {
-        if (WindowsPlatformServiceImpl.IsPrivilegedProcess)
+        if (WindowsPlatformServiceImpl.IsPrivilegedProcess || !Startup.Instance.IsMainProcess)
         {
             return await base.KillSteamProcess();
         }

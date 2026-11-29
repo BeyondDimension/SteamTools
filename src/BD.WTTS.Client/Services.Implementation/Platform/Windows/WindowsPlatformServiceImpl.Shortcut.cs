@@ -151,6 +151,90 @@ partial class WindowsPlatformServiceImpl
         return firstSpace > 0 ? trimmed[..firstSpace] : trimmed;
     }
 
+    const uint ASSOCF_NONE = 0;
+    const uint ASSOCSTR_EXECUTABLE = 2;
+
+    /// <summary>
+    /// 查询系统当前为指定 URL 协议分配的 Win32 可执行文件路径。
+    /// 若协议由 MSIX/AppX 接管，则通常返回 <see langword="null"/>。
+    /// </summary>
+    public static string? QueryProtocolExecutable(string scheme = Constants.CUSTOM_URL_SCHEME_NAME)
+    {
+        if (string.IsNullOrWhiteSpace(scheme))
+            return null;
+
+        try
+        {
+            uint length = 0;
+            _ = AssocQueryString(ASSOCF_NONE, ASSOCSTR_EXECUTABLE, scheme, "open", null, ref length);
+            if (length <= 1)
+                return null;
+
+            var buffer = new char[length];
+            var hr = AssocQueryString(ASSOCF_NONE, ASSOCSTR_EXECUTABLE, scheme, "open", buffer, ref length);
+            if (hr != 0 || length == 0)
+                return null;
+
+            var count = (int)Math.Min(length, (uint)buffer.Length);
+            while (count > 0 && buffer[count - 1] == '\0')
+                count--;
+
+            return count > 0 ? new string(buffer, 0, count) : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 判断当前系统的 spp:// 协议是否会实际路由到当前运行的实例。
+    /// 例如同机安装了 Microsoft Store (MSIX) 版时，Windows 的 AppX 协议关联会优先于非 Store 版的 HKCU 注册表项，
+    /// 此时非 Store 版通过 spp:// 无法唤醒自身，应回退为直接启动参数。
+    /// </summary>
+    public static bool CanCustomUrlSchemeActivateCurrentApp(
+        bool isRunningAsUwp,
+        string? processPath,
+        string? appExecutionAliasPath = null,
+        string? resolvedProtocolExecutable = null)
+    {
+        var associatedExe = resolvedProtocolExecutable;
+        if (isRunningAsUwp)
+        {
+            // Store (MSIX) 版由 AppX 接管 spp://，此时 AssocQueryString 通常返回 null；
+            // 若未指向其他非当前应用的 Win32 exe，则可直接通过 spp:// 唤醒 Store 版。
+            if (string.IsNullOrWhiteSpace(associatedExe))
+                return true;
+
+            return PathsEqual(associatedExe, processPath) || PathsEqual(associatedExe, appExecutionAliasPath);
+        }
+
+        return !string.IsNullOrWhiteSpace(associatedExe) && PathsEqual(associatedExe, processPath);
+    }
+
+    static bool PathsEqual(string? left, string? right)
+    {
+        if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right))
+            return false;
+        try
+        {
+            return string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return string.Equals(left.Trim(), right.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [LibraryImport("shlwapi.dll", EntryPoint = "AssocQueryStringW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int AssocQueryString(
+        uint flags,
+        uint str,
+        string pszAssoc,
+        string? pszExtra,
+        [Out] char[]? pszOut,
+        ref uint pcchOut);
+
     static void CreateShortcutCore(
         string pathLink,
         string targetPath,

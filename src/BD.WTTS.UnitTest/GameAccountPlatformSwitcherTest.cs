@@ -278,9 +278,15 @@ public sealed class GameAccountPlatformSwitcherTest
             Startup.GetArgsByCustomUrlScheme(desktopArgs.Trim('"')),
             Is.EqualTo(new[] { "-clt", "steam", "-account", "steam_user" }));
 
-        // Store fallback when explorer.exe is unavailable: direct AppExecutionAlias + CLI args
+        // Non-Store fallback when spp:// is hijacked by Store MSIX (canUseCustomUrlScheme = false)
+        var (hijackedDesktopTarget, hijackedDesktopArgs) = PlatformAccount.ResolveAccountShortcutTarget(
+            "steam_user", processPath, isRunningAsUwp: false, appExecutionAliasPath: null, explorerPath, canUseCustomUrlScheme: false);
+        Assert.That(hijackedDesktopTarget, Is.EqualTo(processPath));
+        Assert.That(hijackedDesktopArgs, Is.EqualTo("-clt steam -account steam_user"));
+
+        // Store fallback when spp:// is hijacked by another Win32 exe: direct AppExecutionAlias + CLI args
         var (storeFallbackTarget, storeFallbackArgs) = PlatformAccount.ResolveAccountShortcutTarget(
-            "steam_user", processPath, isRunningAsUwp: true, aliasPath, explorerPath: null);
+            "steam_user", processPath, isRunningAsUwp: true, aliasPath, explorerPath, canUseCustomUrlScheme: false);
         Assert.That(storeFallbackTarget, Is.EqualTo(aliasPath));
         Assert.That(storeFallbackArgs, Is.EqualTo("-clt steam -account steam_user"));
 
@@ -289,6 +295,41 @@ public sealed class GameAccountPlatformSwitcherTest
             "steam_user", processPath, isRunningAsUwp: false, appExecutionAliasPath: null, explorerPath: null);
         Assert.That(desktopFallbackTarget, Is.EqualTo(processPath));
         Assert.That(desktopFallbackArgs, Is.EqualTo("-clt steam -account steam_user"));
+    }
+
+    [Test]
+    public void CanCustomUrlSchemeActivateCurrentApp_DetectsStoreAndDesktopOwnership()
+    {
+        const string desktopExe = @"D:\Steam++\Steam++.exe";
+        const string storeExe = @"C:\Program Files\WindowsApps\App\Steam++.exe";
+        const string storeAlias = @"C:\Users\Test\AppData\Local\Microsoft\WindowsApps\Pkg\Steam++.exe";
+
+        // Store app when AppX handles spp:// (AssocQueryString returns null)
+        Assert.That(
+            BD.WTTS.Services.Implementation.WindowsPlatformServiceImpl.CanCustomUrlSchemeActivateCurrentApp(
+                isRunningAsUwp: true, storeExe, storeAlias, resolvedProtocolExecutable: null),
+            Is.True);
+
+        // Store app when another Win32 exe overrides spp://
+        Assert.That(
+            BD.WTTS.Services.Implementation.WindowsPlatformServiceImpl.CanCustomUrlSchemeActivateCurrentApp(
+                isRunningAsUwp: true, storeExe, storeAlias, resolvedProtocolExecutable: desktopExe),
+            Is.False);
+
+        // Desktop app when HKCU\Software\Classes\spp routes to this exact desktop exe
+        Assert.That(
+            BD.WTTS.Services.Implementation.WindowsPlatformServiceImpl.CanCustomUrlSchemeActivateCurrentApp(
+                isRunningAsUwp: false, desktopExe, appExecutionAliasPath: null, resolvedProtocolExecutable: desktopExe),
+            Is.True);
+
+        // Desktop app when Store MSIX hijacks spp:// (AssocQueryString returns null)
+        Assert.That(
+            BD.WTTS.Services.Implementation.WindowsPlatformServiceImpl.CanCustomUrlSchemeActivateCurrentApp(
+                isRunningAsUwp: false, desktopExe, appExecutionAliasPath: null, resolvedProtocolExecutable: null),
+            Is.False);
+
+        // Smoke test live shlwapi.dll AssocQueryStringW P/Invoke (must not throw)
+        Assert.DoesNotThrow(() => BD.WTTS.Services.Implementation.WindowsPlatformServiceImpl.QueryProtocolExecutable());
     }
 
     [Test]
