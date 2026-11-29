@@ -1,5 +1,6 @@
 // https://github.com/dotnetcore/FastGithub/blob/2.1.4/FastGithub.HttpServer/CertGenerator.cs
 
+using System.Formats.Asn1;
 using X509Certificate2 = System.Security.Cryptography.X509Certificates.X509Certificate2;
 
 // ReSharper disable once CheckNamespace
@@ -10,6 +11,7 @@ namespace BD.WTTS.Services.Implementation;
 /// </summary>
 public static class CertGenerator
 {
+    const string CommonNameOid = "2.5.4.3";
     const string X500DistinguishedNameValue = $"C=CN, O=BeyondDimension, OU=Technical Department, CN={CertificateConstants.RootCertificateName}";
 
     private static readonly Oid tlsServerOid = new("1.3.6.1.5.5.7.3.1");
@@ -20,7 +22,7 @@ public static class CertGenerator
     /// <summary>
     /// 生成自签名证书
     /// </summary>
-    ///// <param name="keySizeBits"></param>
+    /// <param name="x509Name"></param>
     /// <param name="notBefore">此证书被视为有效的最早日期和时间。通常是 UtcNow，加上或减去几秒钟</param>
     /// <param name="notAfter">此证书不再被视为有效的日期和时间</param>
     /// <param name="caPfxPath"></param>
@@ -33,11 +35,21 @@ public static class CertGenerator
         string? caPfxPath,
         string? password = default)
     {
-        var r = CreateCACertificate(new X500DistinguishedName(string.IsNullOrEmpty(x509Name) ? X500DistinguishedNameValue : x509Name), notBefore, notAfter);
+        var r = CreateCACertificate(
+            new X500DistinguishedName(string.IsNullOrEmpty(x509Name) ? X500DistinguishedNameValue : x509Name),
+            notBefore,
+            notAfter);
         if (!string.IsNullOrEmpty(caPfxPath))
         {
             byte[] exported = r.Export(X509ContentType.Pkcs12, password);
-            File.WriteAllBytes(caPfxPath, exported);
+            try
+            {
+                File.WriteAllBytes(caPfxPath, exported);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(exported);
+            }
         }
         return r;
     }
@@ -61,21 +73,27 @@ public static class CertGenerator
         using var rsa = RSA.Create(rsaKeySizeInBits);
         var request = new CertificateRequest(subjectName, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
 
-        var basicConstraints = new X509BasicConstraintsExtension(true, pathLengthConstraint > 0, pathLengthConstraint, true);
+        var basicConstraints = new X509BasicConstraintsExtension(
+            certificateAuthority: true,
+            hasPathLengthConstraint: pathLengthConstraint >= 0,
+            pathLengthConstraint: Math.Max(0, pathLengthConstraint),
+            critical: true);
         request.CertificateExtensions.Add(basicConstraints);
 
-        var keyUsage = new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.CrlSign | X509KeyUsageFlags.KeyCertSign, true);
+        var keyUsage = new X509KeyUsageExtension(
+            X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.CrlSign | X509KeyUsageFlags.KeyCertSign,
+            critical: true);
         request.CertificateExtensions.Add(keyUsage);
 
         var oids = new OidCollection { tlsServerOid, tlsClientOid };
-        var enhancedKeyUsage = new X509EnhancedKeyUsageExtension(oids, true);
+        var enhancedKeyUsage = new X509EnhancedKeyUsageExtension(oids, critical: true);
         request.CertificateExtensions.Add(enhancedKeyUsage);
 
         var dnsBuilder = new SubjectAlternativeNameBuilder();
         dnsBuilder.Add(CertificateConstants.RootCertificateName);
         request.CertificateExtensions.Add(dnsBuilder.Build());
 
-        var subjectKeyId = new X509SubjectKeyIdentifierExtension(request.PublicKey, false);
+        var subjectKeyId = new X509SubjectKeyIdentifierExtension(request.PublicKey, critical: false);
         request.CertificateExtensions.Add(subjectKeyId);
 
         return request.CreateSelfSigned(notBefore, notAfter);
@@ -119,7 +137,8 @@ public static class CertGenerator
         request.CertificateExtensions.Add(subjectKeyId);
 
         var dnsBuilder = new SubjectAlternativeNameBuilder();
-        dnsBuilder.Add(subjectName.Name[3..]);
+        if (TryGetCommonName(subjectName) is { Length: > 0 } commonName)
+            dnsBuilder.Add(commonName);
 
         if (extraDnsNames != null)
         {
@@ -129,26 +148,58 @@ public static class CertGenerator
             }
         }
 
-        var dnsNames = dnsBuilder.Build();
-        request.CertificateExtensions.Add(dnsNames);
+        request.CertificateExtensions.Add(dnsBuilder.Build());
 
-        if (notBefore == null || notBefore.Value < issuerCertificate.NotBefore)
-        {
-            notBefore = issuerCertificate.NotBefore;
-        }
+        var issuerNotBefore = new DateTimeOffset(issuerCertificate.NotBefore.ToUniversalTime(), TimeSpan.Zero);
+        var issuerNotAfter = new DateTimeOffset(issuerCertificate.NotAfter.ToUniversalTime(), TimeSpan.Zero);
 
-        if (notAfter == null || notAfter.Value > issuerCertificate.NotAfter)
-        {
-            notAfter = issuerCertificate.NotAfter;
-        }
+        var effectiveNotBefore = notBefore is { } nb && nb >= issuerNotBefore ? nb : issuerNotBefore;
+        var effectiveNotAfter = notAfter is { } na && na <= issuerNotAfter ? na : issuerNotAfter;
 
-        var serialNumber = BitConverter.GetBytes(Random.Shared.NextInt64());
-        using var certOnly = request.Create(issuerCertificate, notBefore.Value, notAfter.Value, serialNumber);
+        var serialNumber = GeneratePositiveSerialNumber();
+        using var certOnly = request.Create(issuerCertificate, effectiveNotBefore, effectiveNotAfter, serialNumber);
         return certOnly.CopyWithPrivateKey(rsa);
+    }
+
+    internal static byte[] GeneratePositiveSerialNumber()
+    {
+        // RFC 5280 requires a positive non-zero big-endian integer up to 20 octets.
+        var serialNumber = new byte[16];
+        RandomNumberGenerator.Fill(serialNumber);
+        serialNumber[0] = (byte)((serialNumber[0] & 0x7F) | 0x01);
+        return serialNumber;
+    }
+
+    internal static string? TryGetCommonName(X500DistinguishedName subjectName)
+    {
+        try
+        {
+            foreach (var rdn in subjectName.EnumerateRelativeDistinguishedNames(reversed: false))
+            {
+                if (!rdn.HasMultipleElements &&
+                    string.Equals(rdn.GetSingleElementType().Value, CommonNameOid, StringComparison.Ordinal))
+                {
+                    return rdn.GetSingleElementValue();
+                }
+            }
+        }
+        catch (AsnContentException)
+        {
+        }
+        catch (CryptographicException)
+        {
+        }
+
+        return subjectName.Name.StartsWith("CN=", StringComparison.OrdinalIgnoreCase)
+            ? subjectName.Name[3..]
+            : null;
     }
 
     private static void Add(this SubjectAlternativeNameBuilder builder, string name)
     {
+        if (string.IsNullOrWhiteSpace(name))
+            return;
+
         if (IPAddress.TryParse(name, out var address))
         {
             builder.AddIpAddress(address);
@@ -163,11 +214,6 @@ public static class CertGenerator
             {
                 /* name = Environment.MachineName
                  * System.ArgumentException: Decoded string is not a valid IDN name. (Parameter 'unicode')
-                 * at System.Globalization.IdnMapping.IcuGetAsciiCore(String unicodeString, Char* unicode, Int32 count)
-                 * at System.Globalization.IdnMapping.GetAscii(String unicode, Int32 index, Int32 count)
-                 * at System.Security.Cryptography.X509Certificates.SubjectAlternativeNameBuilder.AddDnsName(String dnsName)
-                 * at BD.WTTS.Services.Implementation.CertGenerator.Add(SubjectAlternativeNameBuilder builder, String name)
-                 * at BD.WTTS.Services.Implementation.CertGenerator.CreateEndCertificate(X509Certificate2 issuerCertificate, X500DistinguishedName subjectName, IEnumerable`1 extraDnsNames, Nullable`1 notBefore, Nullable`1 notAfter, Int32 rsaKeySizeInBits)
                  */
             }
         }
@@ -176,18 +222,6 @@ public static class CertGenerator
     private static X509Extension GetAuthorityKeyIdentifierExtension(X509Certificate2 certificate)
     {
         var extension = new X509SubjectKeyIdentifierExtension(certificate.PublicKey, false);
-#if NET7_0_OR_GREATER
         return X509AuthorityKeyIdentifierExtension.CreateFromSubjectKeyIdentifier(extension);
-#else
-            var subjectKeyIdentifier = extension.RawData.AsSpan(2);
-            var rawData = new byte[subjectKeyIdentifier.Length + 4];
-            rawData[0] = 0x30;
-            rawData[1] = 0x16;
-            rawData[2] = 0x80;
-            rawData[3] = 0x14;
-            subjectKeyIdentifier.CopyTo(rawData);
-
-            return new X509Extension("2.5.29.35", rawData, false);
-#endif
     }
 }

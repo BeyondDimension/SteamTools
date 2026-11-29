@@ -9,30 +9,44 @@ partial interface IPlatformService
 
     private const string LinuxFilePath_EtcOSRelease = "/etc/os-release";
 
-    private static IEnumerable<KeyValuePair<string, string>> ReadEtcOSRelease()
+    internal static IReadOnlyList<KeyValuePair<string, string>> ParseEtcOSReleaseLines(IEnumerable<string> lines)
     {
-        if (OperatingSystem.IsLinux())
+        List<KeyValuePair<string, string>> result = [];
+        foreach (var rawLine in lines)
         {
-            var lines = File.ReadLines(LinuxFilePath_EtcOSRelease);
-            foreach (var line in lines)
+            var line = rawLine.Trim();
+            if (line.Length == 0 || line[0] == '#')
+                continue;
+
+            var separator = line.IndexOf('=');
+            if (separator <= 0)
+                continue;
+
+            var key = line[..separator].Trim();
+            var value = line[(separator + 1)..].Trim();
+            if (value.Length >= 2 &&
+                ((value[0] == '"' && value[^1] == '"') || (value[0] == '\'' && value[^1] == '\'')))
             {
-                var array = line.Split('=', StringSplitOptions.None);
-                if (array.Length >= 2)
-                {
-                    var value = array[1].Trim().TrimStart('"').TrimEnd('"');
-                    if (!string.IsNullOrWhiteSpace(value))
-                        yield return new KeyValuePair<string, string>(array[0], value);
-                }
+                value = value[1..^1];
             }
+            if (!string.IsNullOrWhiteSpace(key) && !string.IsNullOrWhiteSpace(value))
+                result.Add(new KeyValuePair<string, string>(key, value));
         }
+        return result;
+    }
+
+    private static IReadOnlyList<KeyValuePair<string, string>> ReadEtcOSRelease()
+    {
+        if (OperatingSystem.IsLinux() && File.Exists(LinuxFilePath_EtcOSRelease))
+            return ParseEtcOSReleaseLines(File.ReadLines(LinuxFilePath_EtcOSRelease));
+        return Array.Empty<KeyValuePair<string, string>>();
     }
 
     protected static readonly Lazy<IEnumerable<KeyValuePair<string, string>>> EtcOSRelease = new(() =>
     {
         try
         {
-            var r = ReadEtcOSRelease();
-            return r;
+            return ReadEtcOSRelease();
         }
         catch
         {

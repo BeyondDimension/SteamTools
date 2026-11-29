@@ -8,24 +8,16 @@ namespace BD.WTTS.Services.Implementation;
 /// <summary>
 /// 证书服务
 /// </summary>
-sealed class CertService
+sealed class CertService : IDisposable
 {
+    readonly object caLock = new();
     readonly IMemoryCache serverCertCache;
     readonly ILogger<CertService> logger;
     readonly IReverseProxyConfig reverseProxyConfig;
     private X509Certificate2? caCert;
+    private bool disposed;
 
     ReverseProxyServiceImpl ReverseProxyService => reverseProxyConfig.Service;
-
-    /// <summary>
-    /// 获取 CER 证书文件路径
-    /// </summary>
-    public string CaCerFilePath => ((ICertificateManager)ReverseProxyService.CertificateManager).CerFilePath;
-
-    /// <summary>
-    /// 获取 PFX 证书文件路径
-    /// </summary>
-    public string CaPfxFilePath => ((ICertificateManager)ReverseProxyService.CertificateManager).PfxFilePath;
 
     public CertService(
         IMemoryCache serverCertCache,
@@ -62,6 +54,21 @@ sealed class CertService
         }
     }
 
+    X509Certificate2 GetSigningCaCertificate()
+    {
+        lock (caLock)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            if (caCert is null || !CertificateValidation.IsTimeValid(caCert))
+            {
+                caCert?.Dispose();
+                caCert = ReverseProxyService.CertificateManager.LoadSigningCertificate()
+                    ?? throw new InvalidOperationException("The accelerator root certificate has not been generated.");
+            }
+            return caCert;
+        }
+    }
+
     /// <summary>
     /// 获取颁发给指定域名的证书
     /// </summary>
@@ -69,36 +76,66 @@ sealed class CertService
     /// <returns></returns>
     public X509Certificate2? GetOrCreateServerCert(string? domain)
     {
-        caCert ??= new X509Certificate2(fileName: CaPfxFilePath, password: default(string));
-
-        var key = $"{nameof(CertService)}:{domain}";
+        var signingCa = GetSigningCaCertificate();
+        var host = string.IsNullOrWhiteSpace(domain) ? "localhost" : domain;
+        var key = $"{nameof(CertService)}:{signingCa.Thumbprint}:{host}";
         return serverCertCache.GetOrCreate(key, GetOrCreateCert);
 
-        // 生成域名的 1 年证书
         X509Certificate2 GetOrCreateCert(ICacheEntry entry)
         {
-            DateTimeOffset today = DateTime.Today;
-            var notBefore = today.AddDays(-1);
-            var notAfter = today.AddYears(1);
-            entry.SetAbsoluteExpiration(notAfter);
+            var now = DateTimeOffset.UtcNow;
+            var notBefore = now.AddDays(-1);
+            var notAfter = now.AddDays(CertificateConstants.CertificateValidDays);
 
-            var subjectName = new X500DistinguishedName($"CN={domain}");
-            using var serverCert = CertGenerator.CreateEndCertificate(caCert, subjectName, GetDomains());
-            var serverCertPfx = serverCert.Export(X509ContentType.Pfx);
-            // 将生成的证书导出后重新创建一个
-            return new X509Certificate2(serverCertPfx);
+            var dnBuilder = new X500DistinguishedNameBuilder();
+            dnBuilder.AddCommonName(host);
+            var subjectName = dnBuilder.Build();
+
+            using var serverCert = CertGenerator.CreateEndCertificate(
+                signingCa, subjectName, GetDomains(), notBefore, notAfter);
+            entry.SetAbsoluteExpiration(new DateTimeOffset(serverCert.NotAfter.ToUniversalTime(), TimeSpan.Zero));
+
+            // Linux can keep the leaf key entirely in memory; Windows SChannel and Apple Security need PKCS#12 re-import.
+            var flags = OperatingSystem.IsLinux()
+                ? X509KeyStorageFlags.EphemeralKeySet
+                : X509KeyStorageFlags.DefaultKeySet;
+            return LoadPkcs12AndZero(serverCert, flags);
+        }
+    }
+
+    static X509Certificate2 LoadPkcs12AndZero(X509Certificate2 certificate, X509KeyStorageFlags flags)
+    {
+        var pfx = certificate.Export(X509ContentType.Pfx);
+        try
+        {
+            return X509CertificateLoader.LoadPkcs12(pfx, null, flags);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(pfx);
         }
     }
 
     /// <summary>
     /// 获取域名
     /// </summary>
-    /// <param name="domain"></param>
     /// <returns></returns>
     static IEnumerable<string> GetDomains()
     {
         yield return Environment.MachineName;
         yield return IPAddress.Loopback.ToString();
         yield return IPAddress.IPv6Loopback.ToString();
+    }
+
+    public void Dispose()
+    {
+        lock (caLock)
+        {
+            if (disposed)
+                return;
+            disposed = true;
+            caCert?.Dispose();
+            caCert = null;
+        }
     }
 }

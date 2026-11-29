@@ -1,234 +1,201 @@
 #if MACOS || MACCATALYST
+using System.ComponentModel;
 using Security;
-using Authorization = Security.Authorization;
 
 // ReSharper disable once CheckNamespace
 namespace BD.WTTS.Services.Implementation;
 
 partial class MacCatalystPlatformServiceImpl
 {
-    const string SecurityPath = "/usr/bin/security";
+    const string SecurityToolPath = "/usr/bin/security";
+    const string SystemKeychainPath = "/Library/Keychains/System.keychain";
 
-    internal static bool IsCertificateInstalledCore(X509CertificatePackable certificate2)
+    const string ExecuteAsAdministrator = """
+        on run argv
+            set commandLine to "/bin/sh -c " & quoted form of (item 1 of argv) & " watt-toolkit " & quoted form of (item 2 of argv)
+            try
+                do shell script commandLine with administrator privileges
+                return "ok"
+            on error errorMessage number errorNumber
+                if errorNumber is -128 then return "canceled"
+                error errorMessage number errorNumber
+            end try
+        end run
+        """;
+
+    // Use a root-owned temporary file so the selected certificate cannot change while authorization is pending.
+    const string InstallCertificateCommand = $$"""
+        set -e
+        cert_file=$(/usr/bin/mktemp /private/tmp/watt-toolkit-ca.XXXXXXXX)
+        trap '/bin/rm -f "$cert_file"' EXIT
+        printf '%s\n' "$1" > "$cert_file"
+        {{SecurityToolPath}} add-trusted-cert -d -r trustRoot -p ssl -k {{SystemKeychainPath}} "$cert_file"
+        """;
+
+    // When run as root, -t removes the administrator trust settings before deleting the item.
+    // Loop in case duplicate entries with the same SHA-256 hash exist in System.keychain.
+    const string RemoveCertificateCommand = $$"""
+        set -e
+        i=0
+        while {{SecurityToolPath}} find-certificate -a -Z {{SystemKeychainPath}} 2>/dev/null | /usr/bin/grep -iq "SHA-256 hash: $1"; do
+            i=$((i + 1))
+            [ "$i" -le 16 ] || exit 1
+            {{SecurityToolPath}} delete-certificate -t -Z "$1" {{SystemKeychainPath}}
+        done
+        """;
+
+    static bool IsValidRootCa(X509Certificate2 certificate)
     {
-        //using var p = new Process();
-        //p.StartInfo.FileName = "security";
-        //p.StartInfo.Arguments = $" verify-cert -c \"{IReverseProxyService.Constants.Instance.CertificateManager.GetCerFilePathGeneratedWhenNoFileExists()}\"";
-        //p.StartInfo.UseShellExecute = false;
-        //p.StartInfo.RedirectStandardOutput = true;
-        //p.Start();
-        //var returnStr = p.StandardOutput.ReadToEnd().TrimEnd();
-        //p.Kill();
-        //var r = returnStr.Contains("...certificate verification successful.", StringComparison.OrdinalIgnoreCase);
-        //return r;
-        // XAMARIN_MAC
-        bool result = false;
-        X509Certificate2? cert = certificate2;
-        if (cert == null)
-            return result;
-        var scer = new SecCertificate(cert);
-        var addCertificate = new SecRecord(scer);
-        var cerTrust = SecKeyChain.QueryAsRecord(addCertificate, out var t2Code);
-        if (t2Code != SecStatusCode.ItemNotFound)
+        var now = DateTime.UtcNow;
+        return certificate.NotBefore.ToUniversalTime() <= now &&
+               now < certificate.NotAfter.ToUniversalTime() &&
+               certificate.SubjectName.RawData.AsSpan().SequenceEqual(certificate.IssuerName.RawData) &&
+               certificate.Extensions.OfType<X509BasicConstraintsExtension>().Any(static x => x.CertificateAuthority);
+    }
+
+    public bool IsCertificateInstalled(byte[] certificateDer)
+    {
+        using var certificate = X509CertificateLoader.LoadCertificate(certificateDer);
+        return IsValidRootCa(certificate) && IsCertificateTrusted(certificate);
+    }
+
+    public bool? InstallRootCertificate(byte[] certificateDer)
+    {
+        using var certificate = X509CertificateLoader.LoadCertificate(certificateDer);
+        if (!IsValidRootCa(certificate))
+            return false;
+
+        if (IsCertificateTrusted(certificate))
+            return true;
+
+        var result = RunCertificateCommand(InstallCertificateCommand, certificate.ExportCertificatePem());
+        return result is true ? IsCertificateTrusted(certificate) : result;
+    }
+
+    public bool? RemoveCertificate(byte[] certificateDer)
+    {
+        using var certificate = X509CertificateLoader.LoadCertificate(certificateDer);
+        var hash = certificate.GetCertHashString(HashAlgorithmName.SHA256);
+
+        if (IsInSystemKeychain(hash) is not { } exists)
+            return false;
+        if (exists)
         {
+            var result = RunCertificateCommand(RemoveCertificateCommand, hash);
+            if (result is not true)
+                return result;
+            if (IsInSystemKeychain(hash) is not false)
+                return false;
+        }
+
+        // If the certificate is still trusted (e.g. manually imported into the user's login keychain), try cleaning it there too.
+        if (IsCertificateTrusted(certificate))
+            TryRemoveFromLoginKeychain(hash);
+
+        return !IsCertificateTrusted(certificate);
+    }
+
+    static bool? IsInSystemKeychain(string hash)
+    {
+        var inspection = RunCertificateProcess(SecurityToolPath, TimeSpan.FromSeconds(10),
+            "find-certificate", "-a", "-Z", SystemKeychainPath);
+        if (inspection.ExitCode != 0)
+        {
+            Log.Error(TAG, $"Could not inspect the system keychain ({inspection.ExitCode}): {inspection.Error.Trim()}");
+            return null;
+        }
+
+        return MacCertificateTrustHelper.ContainsSha256Hash(inspection.Output, hash);
+    }
+
+    static void TryRemoveFromLoginKeychain(string hash)
+    {
+        for (var i = 0; i < 16; i++)
+        {
+            var result = RunCertificateProcess(SecurityToolPath, TimeSpan.FromSeconds(10),
+                "delete-certificate", "-t", "-Z", hash);
+            if (result.ExitCode != 0)
+                break;
+        }
+    }
+
+    static bool IsCertificateTrusted(X509Certificate2 certificate)
+    {
+        // Evaluate the CA's effective TLS trust without requiring it to represent a server hostname.
+        using var policy = SecPolicy.CreateSslPolicy(server: true, hostName: null);
+        using var trust = new SecTrust(certificate, policy) { NetworkFetchAllowed = false };
+        var trusted = trust.Evaluate(out var error);
+        error?.Dispose();
+        return trusted;
+    }
+
+    static bool? RunCertificateCommand(string command, string value)
+    {
+        var result = RunCertificateProcess("/usr/bin/osascript", TimeSpan.FromMinutes(2),
+            "-e", ExecuteAsAdministrator, "--", command, value);
+        if (result.ExitCode != 0)
+        {
+            Log.Error(TAG, $"Could not update the system keychain ({result.ExitCode}): {result.Error.Trim()}");
+            return false;
+        }
+
+        return MacCertificateTrustHelper.ParseAdminScriptOutput(result.Output);
+    }
+
+    static (int ExitCode, string Output, string Error) RunCertificateProcess(
+        string fileName, TimeSpan timeout, params string[] arguments)
+    {
+        var startInfo = new ProcessStartInfo(fileName)
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        foreach (var argument in arguments)
+            startInfo.ArgumentList.Add(argument);
+
+        Process? process;
+        try
+        {
+            process = Process.Start(startInfo);
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            return (-1, "", ex.Message);
+        }
+
+        if (process is null)
+            return (-1, "", $"Could not start {fileName}.");
+
+        using (process)
+        using (var deadline = new CancellationTokenSource(timeout))
+        {
+            var output = process.StandardOutput.ReadToEndAsync(deadline.Token);
+            var error = process.StandardError.ReadToEndAsync(deadline.Token);
+
             try
             {
-                using (var trust = new SecTrust(cert, null))
+                process.WaitForExitAsync(deadline.Token).GetAwaiter().GetResult();
+                return (process.ExitCode, output.GetAwaiter().GetResult(), error.GetAwaiter().GetResult());
+            }
+            catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+            {
+                try
                 {
-                    result = trust.Evaluate(out var error);
-#if DEBUG
-                    // 不显示错误 
-                    if (error != null)
-                        Toast.Show(ToastIcon.Error, error.Description);
-#endif
+                    if (!process.HasExited)
+                        process.Kill(entireProcessTree: true);
                 }
+                catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+                {
+                    Log.Warn(TAG, ex, "Could not stop the timed-out certificate command.");
+                }
+                return (-1, "", $"{fileName} did not finish in {timeout}.");
             }
-            catch
+            catch (IOException ex)
             {
-                //任何异常视为 False
-                return false;
-            }
-        }
-        return result;
-    }
-
-    public bool IsCertificateInstalled(byte[] certificate2)
-    {
-        var certificate2_ = Serializable.DMP2<X509CertificatePackable>(certificate2);
-        return IsCertificateInstalledCore(certificate2_);
-    }
-
-    public bool IsCertificateInstalled(X509CertificatePackable certificate2)
-          => IsCertificateInstalledCore(certificate2);
-
-    public bool? TrustRootCertificateAsync(string filePath)
-    {
-        //信任系统证书
-        //var script = $"security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain \"{filePath}\"";
-        //TextBoxWindowViewModel vm = new()
-        //{
-        //    Title = AppResources.MacTrustRootCertificateTips,
-        //    InputType = TextBoxWindowViewModel.TextBoxInputType.Password,
-        //    Description = AppResources.MacSudoPasswordTips + $"\r\n sudo {script} \"{filePath}\"",
-        //};
-        //var scriptContent = $"osascript -e 'tell app \"Terminal\" to do script \"sudo -S {script} \\\"{filePath}\\\"\"'";
-        //var msg = UnixHelper.RunShell(scriptContent.ToString());
-        //if (await TextBoxWindowViewModel.ShowDialogAsync(vm) == null)
-        //    return null;
-        //if (!string.IsNullOrWhiteSpace(msg))
-        //{
-        //    Toast.Show(ToastIcon.None, msg);
-        //    return false;
-        //}
-        //路径不需要包裹 参数传入不需要像控制台包裹
-        var code = RunRootCommand(SecurityPath, new string[] {
-                   "add-trusted-cert",
-                   "-d",
-                   "-r",
-                   "trustRoot",
-                   "-k",
-                   "/Library/Keychains/System.keychain",
-                   filePath
-                   });
-        ShowRootCommandError(code, Strings.L10nCore_CertificateInstallResult);
-        return code == 0;
-    }
-
-    //public static int TrustRootCertificate(X509CertificatePackable certificate2)
-    //{
-    //    //X509Certificate2? cert = certificate2;
-    //    //if (cert == null)
-    //    //    return (int)CommandExitCode.HttpStatusCodeInternalServerError;
-    //    //var scert = new SecCertificate(cert);
-    //    //var itemCertificate = new SecRecord(scert);
-    //    //var queryCer = SecKeyChain.QueryAsRecord(itemCertificate, out SecStatusCode code);
-    //    //if (code == SecStatusCode.ItemNotFound)
-    //    //{
-    //    //    var rCode = SecKeyChain.Add(itemCertificate);
-    //    //    Console.WriteLine(rCode);
-    //    //    //using (var st = new SecTrust(scert, SecPolicy.CreateBasicX509Policy()))
-    //    //    //{
-    //    //    //    st.
-    //    //    //}
-    //    //}
-    //    //else
-    //    //{
-    //    //    return (int)CommandExitCode.HttpStatusCodeInternalServerError;
-    //    //    // Toast.Show(ToastIcon.Error, "证书删除失败，找不到证书。");
-    //    //}
-    //    //return 0;
-    //}
-
-    public int RunRootCommand(string path, string[] args)
-    {
-        var defaults = AuthorizationFlags.Defaults;
-        using (var auth = Authorization.Create(defaults))
-        {
-            if (auth == null)
-                Toast.Show(ToastIcon.Error, Strings.L10nCore_AuthorizationError);
-            Console.WriteLine($"{path} {string.Join(" ", args)}");
-            return auth.ExecuteWithPrivileges(path!, AuthorizationFlags.Defaults, args);
-        }
-    }
-
-    public void ShowRootCommandError(int code, string msg)
-    {
-        if (code == 0)
-            return;
-        if (Enum.TryParse(code.ToString(), out AuthorizationStatus authStatus))
-        {
-            switch (authStatus)
-            {
-                case AuthorizationStatus.Canceled:
-                    Toast.Show(ToastIcon.Warning, msg.Format(Strings.L10nCore_AuthorizationCanceled));
-                    return;
-                case AuthorizationStatus.ToolExecuteFailure:
-                default:
-                    Toast.Show(ToastIcon.Error, msg.Format(Strings.L10nCore_CommandExecutionFailed));
-                    return;
-
+                return (-1, "", ex.Message);
             }
         }
     }
-
-    public void RemoveCertificate(byte[] certificate2)
-    {
-        var certificate2_ = Serializable.DMP2<X509CertificatePackable>(certificate2);
-        RemoveCertificate(certificate2_);
-    }
-
-    public void RemoveCertificate(X509CertificatePackable certificate2)
-    {
-        X509Certificate2? cert = certificate2;
-        if (cert == null)
-            return;
-        // -t 删除证书信任 -Z 删除证书  -c 根据名字删除证书
-        var code = RunRootCommand(SecurityPath, new string[] { "delete-certificate", "-t", "-Z", cert.GetCertHashStringCompat(HashAlgorithmName.SHA1) });
-        ShowRootCommandError(code, Strings.L10nCore_CertificateRemoveResult);
-    }
-    //public static int RemoveCertificate(X509CertificatePackable certificate2)
-    //{
-    //    //X509Certificate2? cert = certificate2;
-    //    //if (cert == null)
-    //    //    return;
-    //    //var code = RunRootCommand($"security delete-certificate -Z {cert.GetCertHashStringCompat(HashAlgorithmName.SHA1)}");
-    //    //ShowRootCommandError(code, "安装证书：{0}");
-    //    //return;
-    //    //if (certificate2 == null) return;
-    //    //using var store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
-    //    //try
-    //    //{
-    //    //    store.Open(OpenFlags.ReadWrite);
-    //    //    store.Remove(certificate2);
-    //    //}
-    //    //catch
-    //    //{
-    //    //    // 出现错误尝试命令删除
-    //    //    await RunShellAsync(
-    //    //        $"security delete-certificate -Z {certificate2.GetCertHashString()}", true);
-    //    //}
-    //    // XAMARIN_MAC
-    //    X509Certificate2? cert = certificate2;
-    //    if (cert == null)
-    //        return (int)CommandExitCode.HttpStatusCodeInternalServerError;
-
-    //    var itemCertificate = new SecRecord(new SecCertificate(cert));
-    //    var queryCer = SecKeyChain.QueryAsRecord(itemCertificate, out SecStatusCode code);
-    //    if (code != SecStatusCode.ItemNotFound)
-    //    {
-    //        if (queryCer == null)
-    //            return (int)CommandExitCode.HttpStatusCodeInternalServerError;
-    //        var rCode = SecKeyChain.Remove(queryCer);
-    //        if (rCode != SecStatusCode.Success && rCode != SecStatusCode.ItemNotFound)
-    //        {
-    //            return (int)CommandExitCode.HttpStatusCodeInternalServerError;
-    //            // await RunShellAsync($"security delete-certificate -Z {cert.GetCertHashString()}", true);
-    //        }
-    //        return (int)CommandExitCode.HttpStatusCodeOk;
-    //    }
-    //    else
-    //    {
-    //        return (int)CommandExitCode.HttpStatusCodeInternalServerError;
-    //        // Toast.Show(ToastIcon.Error, "证书删除失败，找不到证书。");
-    //    }
-    //    //using var store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
-    //    //store.Open(OpenFlags.ReadOnly);
-    //    //var lisrts = store.Certificates.Find(X509FindType.FindByIssuerName, IHttpProxyService.RootCertificateName, false);
-    //    //foreach (var item in lisrts)
-    //    //{
-    //    //    var ces2 = new SecCertificate(item);
-    //    //    var itemCertificate = new SecRecord(ces2);
-    //    //    var cers = SecKeyChain.QueryAsRecord(itemCertificate, out SecStatusCode code);
-    //    //    if (code != SecStatusCode.ItemNotFound)
-    //    //    {
-    //    //        var rcode = SecKeyChain.Remove(cers);
-    //    //        if (rcode != SecStatusCode.Success && rcode != SecStatusCode.ItemNotFound)
-    //    //        {
-    //    //            await RunShellAsync($"security delete-certificate -Z {item.GetCertHashString()}", true);
-    //    //        }
-    //    //    }
-    //    //}
-
-    //}
 }
 #endif

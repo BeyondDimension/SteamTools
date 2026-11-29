@@ -1,318 +1,239 @@
-// ReSharper disable once CheckNamespace
 namespace BD.WTTS.Services.Implementation;
 
-sealed partial class CertificateManagerImpl : ICertificateManager
+sealed class CertificateManagerImpl : ICertificateManager
 {
     const string TAG = "CertificateManager";
 
-    ICertificateManager Interface => this;
+    ICertificateManager Paths => this;
 
-    readonly IPCSubProcessService ipc;
-    readonly IPCPlatformService platformService;
-    readonly IPCToastService toast;
+    readonly object certificateLock = new();
+    readonly ICertificateTrustStore trustStore;
 
     public CertificateManagerImpl(IPCSubProcessService ipc)
+        : this(CreateDefaultTrustStore(ipc))
     {
-        this.ipc = ipc;
-        platformService = ipc.GetService<IPCPlatformService>().ThrowIsNull(nameof(platformService));
-        toast = ipc.GetService<IPCToastService>().ThrowIsNull(nameof(toast));
     }
 
-    /// <inheritdoc cref="ICertificateManager.RootCertificate"/>
-    public X509Certificate2? RootCertificate { get; set; }
+    internal CertificateManagerImpl(ICertificateTrustStore trustStore)
+    {
+        this.trustStore = trustStore.ThrowIsNull(nameof(trustStore));
+    }
 
-    public X509CertificatePackable RootCertificatePackable { get; set; }
+    static ICertificateTrustStore CreateDefaultTrustStore(IPCSubProcessService ipc)
+    {
+        if (OperatingSystem.IsWindows())
+            return WindowsCertificateTrustStore.Instance;
 
-    readonly object lock_RootCertificatePackable = new();
+        var platformService = ipc.GetService<IPCPlatformService>().ThrowIsNull("platformService");
+        return new PlatformIpcCertificateTrustStore(platformService);
+    }
+
+    public byte[]? PfxPassword { get; set; }
 
     byte[]? ICertificateManager.RootCertificatePackable
     {
         get
         {
-            lock (lock_RootCertificatePackable)
-            {
-                RootCertificate ??= LoadRootCertificate();
-            }
-            return RootCertificate == default ? default : Serializable.SMP2(RootCertificatePackable);
+            using var certificate = GetPublicRootCertificate();
+            return certificate is null ? null : Serializable.SMP2(
+                X509CertificatePackable.CreateX509Certificate2(certificate.RawData));
         }
     }
 
-    /// <inheritdoc cref="ICertificateManager.PfxPassword"/>
-    public byte[]? PfxPassword { get; set; }
-
-    string? GetPfxPassword()
+    internal X509Certificate2? GetPublicRootCertificate()
     {
-        var pfxPassword_ = Interface.PfxPassword;
-        var pfxPassword = pfxPassword_.Any_Nullable() ?
-                 Encoding.UTF8.GetString(pfxPassword_!) :
-                 null;
-        return pfxPassword;
+        lock (certificateLock)
+        {
+            using var certificate = LoadSigningCertificate();
+            return certificate is null ? null : X509CertificateLoader.LoadCertificate(certificate.RawDataMemory.Span);
+        }
     }
 
-    X509Certificate2? LoadRootCertificate()
+    string? GetPfxPassword() => PfxPassword is { Length: > 0 } password ? Encoding.UTF8.GetString(password) : null;
+
+    internal X509Certificate2? LoadSigningCertificate()
     {
+        // Apple platforms need a keychain-backed import for PKCS#12.
+        var flags = OperatingSystem.IsMacOS() || OperatingSystem.IsMacCatalyst()
+            ? X509KeyStorageFlags.DefaultKeySet
+            : X509KeyStorageFlags.EphemeralKeySet;
+
+        byte[] pfx;
         try
         {
-            ICertificateManager thiz = Interface;
-            if (!File.Exists(thiz.PfxFilePath))
-                return null;
-            X509Certificate2 rootCert;
-            try
-            {
-                RootCertificatePackable = X509CertificatePackable.CreateX509Certificate2(
-                    thiz.PfxFilePath, GetPfxPassword(), X509KeyStorageFlags.Exportable);
-                rootCert = RootCertificatePackable!;
-                rootCert.ThrowIsNull();
-            }
-            catch (PlatformNotSupportedException)
-            {
-                // https://github.com/dotnet/runtime/issues/71603
-                return null;
-            }
-            catch (CryptographicException e)
-            {
-                if (e.InnerException is PlatformNotSupportedException) return null;
-                throw;
-            }
-            if (rootCert.NotAfter <= DateTime.Now)
-            {
-                Log.Error(TAG, "Loaded root certificate has expired.");
-                return null;
-            }
-            return rootCert;
+            pfx = File.ReadAllBytes(Paths.PfxFilePath);
         }
-        catch (CryptographicException ex)
+        catch (FileNotFoundException)
         {
-            Log.Error(TAG, ex, nameof(LoadRootCertificate));
-            throw;
-        }
-        catch (Exception ex)
-        {
-            Log.Error(TAG, ex, nameof(LoadRootCertificate));
             return null;
         }
-    }
-
-    [Obsolete("use ICertificateManager.Constants.TrustRootCertificate")]
-    void SharedTrustRootCertificate()
-    {
-        if (RootCertificate == null)
+        catch (DirectoryNotFoundException)
         {
-            throw new ApplicationException(
-                "Could not install certificate as it is null or empty.");
+            return null;
         }
 
-        using var store = new X509Store(StoreName.Root, StoreLocation.LocalMachine);
+        X509Certificate2 certificate;
         try
         {
-            store.Open(OpenFlags.ReadWrite);
-
-            //var subjectName = RootCertificate.Subject[3..];
-            //foreach (var item in store.Certificates.Find(X509FindType.FindBySubjectName, subjectName, false))
-            //{
-            //    if (item.Thumbprint != RootCertificate.Thumbprint)
-            //    {
-            //        store.Remove(item);
-            //    }
-            //}
-
-            if (store.Certificates.Find(X509FindType.FindByThumbprint, RootCertificate.Thumbprint, true).Count == 0)
-            {
-                store.Add(RootCertificate);
-            }
-        }
-        catch (Exception e)
-        {
-            Log.Error(TAG, e,
-                $"Please manually install the CA certificate {Interface.PfxFilePath} to a trusted root certificate authority.");
+            certificate = X509CertificateLoader.LoadPkcs12(pfx, GetPfxPassword(), flags);
         }
         finally
         {
-            store.Close();
+            CryptographicOperations.ZeroMemory(pfx);
         }
+
+        if (certificate.HasPrivateKey && CertificateValidation.IsRootCa(certificate))
+            return certificate;
+
+        certificate.Dispose();
+        throw new CryptographicException("The accelerator root PFX does not contain a root CA and its signing key.");
     }
 
-    bool SharedCreateRootCertificate()
+    X509Certificate2? LoadExportedCertificate()
     {
-        RootCertificate = LoadRootCertificate();
-
-        if (RootCertificate != null)
-        {
-            return true;
-        }
-
-        var validFrom = DateTime.Today.AddDays(-1);
-        var validTo = DateTime.Today.AddDays(CertificateConstants.CertificateValidDays);
-
-        //var rootCertificateName = CertificateConstants.RootCertificateName;
-
-        RootCertificate = CertGenerator.GenerateBySelfPfx(
-            null,
-            validFrom,
-            validTo,
-            Interface.PfxFilePath,
-            GetPfxPassword());
-        RootCertificatePackable = X509CertificatePackable.CreateX509Certificate2(Interface.PfxFilePath, GetPfxPassword(), X509KeyStorageFlags.Exportable);
-
-        return RootCertificate != null;
-    }
-
-    void SharedRemoveTrustedRootCertificate()
-    {
-        if (RootCertificate == null)
-        {
-            throw new ApplicationException(
-                "Could not remove certificate as it is null or empty.");
-        }
-
-        using var x509Store = new X509Store(StoreName.Root, StoreLocation.LocalMachine);
+        if (!File.Exists(Paths.CerFilePath))
+            return null;
 
         try
         {
-            x509Store.Open(OpenFlags.ReadWrite);
-            foreach (var item in x509Store.Certificates.Find(X509FindType.FindBySubjectName, CertificateConstants.RootCertificateName, false))
-            {
-                //if (item.Thumbprint == RootCertificate.Thumbprint)
-                //{
-                x509Store.Remove(item);
-                //}
-            }
-            //x509Store.Remove(RootCertificate);
+            var certificate = X509CertificateLoader.LoadCertificateFromFile(Paths.CerFilePath);
+            if (certificate.GetNameInfo(X509NameType.SimpleName, false) == CertificateConstants.RootCertificateName &&
+                CertificateValidation.IsRootCa(certificate))
+                return certificate;
+
+            certificate.Dispose();
         }
-        catch (Exception e)
+        catch (Exception ex) when (ex is CryptographicException or IOException or UnauthorizedAccessException)
         {
-            Log.Error(TAG, new ApplicationException(
-                "Failed to remove root certificate trust for LocalMachine store location. You may need admin rights.", e), nameof(SharedRemoveTrustedRootCertificate));
+            Log.Warn(TAG, ex, "Could not read the exported accelerator root CA.");
+        }
+
+        return null;
+    }
+
+    X509Certificate2 CreateSigningCertificate()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var certificate = CertGenerator.GenerateBySelfPfx(
+            null, now.AddDays(-1), now.AddDays(CertificateConstants.CertificateValidDays), null);
+        try
+        {
+            var pfx = certificate.Export(X509ContentType.Pkcs12, GetPfxPassword());
+            try
+            {
+                WriteCertificateFile(Paths.PfxFilePath, pfx);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(pfx);
+            }
+            return certificate;
+        }
+        catch
+        {
+            certificate.Dispose();
+            throw;
+        }
+    }
+
+    static void WriteCertificateFile(string path, byte[] data)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temporaryPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows())
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        try
+        {
+            using (var stream = new FileStream(temporaryPath, options))
+                stream.Write(data);
+            File.Move(temporaryPath, path, overwrite: true);
         }
         finally
         {
-            x509Store.Close();
+            IOPath.FileTryDelete(temporaryPath);
         }
     }
 
-    static readonly object lockGenerateCertificate = new();
-
-    /// <inheritdoc cref="ICertificateManager.GetCerFilePathGeneratedWhenNoFileExists"/>
-    public string? GetCerFilePathGeneratedWhenNoFileExists()
+    void EnsureExportedCertificate(X509Certificate2 certificate)
     {
-        var filePath = Interface.CerFilePath;
-        lock (lockGenerateCertificate)
-        {
-            if (!File.Exists(filePath))
-            {
-                if (!GenerateCertificateUnlock(filePath))
-                    return null;
-            }
-            else if (RootCertificate == null)
-            {
-                RootCertificate = LoadRootCertificate();
-            }
-            return filePath;
-        }
+        var path = Paths.CerFilePath;
+        if (FileMatchesBytes(path, certificate.RawDataMemory.Span))
+            return;
+
+        WriteCertificateFile(path, certificate.RawData);
     }
 
-    /// <summary>
-    /// (❌🔒)生成 Root 证书
-    /// </summary>
-    /// <param name="filePath"></param>
-    /// <returns></returns>
-    bool GenerateCertificateUnlock(string filePath)
+    static bool FileMatchesBytes(string path, ReadOnlySpan<byte> expected)
     {
-        var result = SharedCreateRootCertificate();
-        if (!result || RootCertificate == null)
+        if (!File.Exists(path))
+            return false;
+
+        try
         {
-            Log.Error(TAG, "Failed to create certificate");
-            toast.Show(
-                IPCToastService.ToastIcon.Error,
-                IPCToastService.ToastText.CreateCertificateFaild);
+            return expected.SequenceEqual(File.ReadAllBytes(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
             return false;
         }
-
-        RootCertificate.SaveCerCertificateFile(filePath);
-
-        return true;
     }
 
-    /// <summary>
-    /// (✔️🔒)生成 Root 证书
-    /// </summary>
-    /// <param name="filePath"></param>
-    /// <returns></returns>
-    bool GenerateCertificate(string? filePath = null)
+    public string? GetCerFilePathGeneratedWhenNoFileExists()
     {
-        filePath ??= Interface.CerFilePath;
-        lock (lockGenerateCertificate)
+        lock (certificateLock)
         {
-            return GenerateCertificateUnlock(filePath);
+            using var certificate = LoadSigningCertificate() ?? LoadExportedCertificate() ?? CreateSigningCertificate();
+            EnsureExportedCertificate(certificate);
+            return Paths.CerFilePath;
         }
     }
 
-    bool? ICertificateManager.GenerateCertificate()
-    {
-        return GenerateCertificate(null);
-    }
+    bool? ICertificateManager.GenerateCertificate() => PrepareRootCertificate(install: false) == StartProxyResultCode.Ok;
 
-    //    public void TrustRootCertificate()
-    //    {
-    //        try
-    //        {
-    //            if (OperatingSystem.IsWindows())
-    //            {
-    //                try
-    //                {
-    //                    SharedTrustRootCertificate();
-    //                }
-    //#if DEBUG
-    //                catch (Exception e)
-    //                {
-    //                    Log.Error(TAG, e, "SharedTrustRootCertificate Error");
-    //                }
-    //#else
-    //        catch { }
-    //#endif
-    //            }
-    //            else if (OperatingSystem.IsMacOS())
-    //            {
-    //                TrustRootCertificateMacOS();
-    //            }
-    //            else if (OperatingSystem.IsLinux() && !OperatingSystem.IsAndroid())
-    //            {
-    //                TrustRootCertificateLinux();
-    //            }
-    //        }
-    //#if DEBUG
-    //        catch (Exception e)
-    //        {
-    //            e.LogAndShowT(TAG, msg: "PlatformTrustRootCertificateGuide Error");
-    //        }
-    //#else
-    //        catch { }
-    //#endif
-    //    }
+    public void TrustRootCertificate() => _ = SetupRootCertificateWithResult();
 
-    public void TrustRootCertificate()
-    {
-        if (RootCertificate == null)
-        {
-            GenerateCertificate();
-        }
+    public StartProxyResultCode TrustRootCertificateWithResult() => SetupRootCertificateWithResult();
 
-        if (RootCertificate == null)
-        {
-            throw new ApplicationException(
-                "Could not install certificate as it is null or empty.");
-        }
+    public bool SetupRootCertificate() => SetupRootCertificateWithResult() == StartProxyResultCode.Ok;
 
-        ICertificateManager.Constants.TrustRootCertificate(GetCerFilePathGeneratedWhenNoFileExists, platformService, RootCertificate);
-    }
+    public StartProxyResultCode SetupRootCertificateWithResult() => PrepareRootCertificate(install: true);
 
-    public StartProxyResultCode TrustRootCertificateWithResult()
+    StartProxyResultCode PrepareRootCertificate(bool install)
     {
         var serviceBefore = CertificateFailureDiagnostics.Capture();
+        var failureCode = StartProxyResultCode.GenerateCertificateFail;
         try
         {
-            TrustRootCertificate();
-            return IsRootCertificateInstalled ? StartProxyResultCode.Ok : StartProxyResultCode.TrustRootCertificateFail;
+            lock (certificateLock)
+            {
+                using var existing = LoadSigningCertificate();
+                var needsNewRoot = existing is null || !CertificateValidation.IsTimeValid(existing);
+                using var exported = existing is null ? LoadExportedCertificate() : null;
+                var previous = existing ?? exported;
+                if (needsNewRoot && previous is not null)
+                {
+                    failureCode = StartProxyResultCode.TrustRootCertificateFail;
+                    var removeResult = MapTrustStatus(trustStore.Remove(previous));
+                    if (removeResult != StartProxyResultCode.Ok)
+                        return removeResult;
+                }
+
+                failureCode = StartProxyResultCode.GenerateCertificateFail;
+                using var generated = needsNewRoot ? CreateSigningCertificate() : null;
+                var certificate = generated ?? existing!;
+                EnsureExportedCertificate(certificate);
+                if (!install)
+                    return StartProxyResultCode.Ok;
+
+                failureCode = StartProxyResultCode.TrustRootCertificateFail;
+                return MapTrustStatus(trustStore.Install(certificate));
+            }
+        }
+        catch (Exception ex) when (failureCode == StartProxyResultCode.TrustRootCertificateFail)
+        {
+            Log.Error(TAG, ex, "Could not update accelerator root certificate trust.");
+            return failureCode;
         }
         catch (Exception ex)
         {
@@ -320,52 +241,12 @@ sealed partial class CertificateManagerImpl : ICertificateManager
         }
     }
 
-    //[Obsolete("use ICertificateManager.Constants.TrustRootCertificate")]
-    //[SupportedOSPlatform("macOS")]
-    //void TrustRootCertificateMacOS()
-    //{
-    //    var filePath = GetCerFilePathGeneratedWhenNoFileExists();
-    //    if (filePath == null) return;
-    //    var state = platformService.TrustRootCertificateAsync(filePath);
-    //    //await platformService.RunShellAsync($"security add-trusted-cert -d -r trustRoot -k /Users/{Environment.UserName}/Library/Keychains/login.keychain-db \\\"{filePath}\\\"", true);
-    //    if (state.HasValue && !state.Value)
-    //        TrustRootCertificateMacOS();
-    //}
-
-    //[Obsolete("use ICertificateManager.Constants.TrustRootCertificate")]
-    //[SupportedOSPlatform("Linux")]
-    //void TrustRootCertificateLinux()
-    //{
-    //    var filePath = GetCerFilePathGeneratedWhenNoFileExists();
-    //    if (filePath == null) return;
-    //    var state = platformService.TrustRootCertificateAsync(filePath);
-    //    //部分系统还是只能手动导入浏览器
-    //    Browser2.Open(Constants.Urls.OfficialWebsite_LiunxSetupCer);
-    //    if (state.HasValue && !state.Value)
-    //        GetCerFilePathGeneratedWhenNoFileExists();
-    //    //全部屏蔽 Linux 浏览器全部不信任系统证书 只能手动导入 如需导入请手动操作
-    //    //var crtFile = $"{Path.Combine(IOPath.AppDataDirectory, $@"{ICertificateManager.CertificateName}.Certificate.crt")}";
-    //    ////复制一份Crt导入系统用 ca-certificates 只识别Crt后缀 
-    //    //platformService.RunShell($"cp -f \"{filePath}\" \"{crtFile}\"", false);
-    //    //platformService.RunShell($"cp -f \"{crtFile}\" \"/usr/local/share/ca-certificates\" && sudo update-ca-certificates", true);
-    //    //浏览器不信任系统证书列表
-    //    //Browser2.Open(Constants.Urls.OfficialWebsite_LiunxSetupCer);
-    //}
-
-    /// <inheritdoc cref="ICertificateManager.SetupRootCertificate"/>
-    public bool SetupRootCertificate()
+    static StartProxyResultCode MapTrustStatus(CertificateTrustStatus status) => status switch
     {
-        if (!GenerateCertificate())
-            return false;
-        var isRootCertificateInstalled = IsRootCertificateInstalled;
-        if (!isRootCertificateInstalled)
-        {
-            TrustRootCertificate();
-            isRootCertificateInstalled = IsRootCertificateInstalled;
-            return isRootCertificateInstalled;
-        }
-        return true;
-    }
+        CertificateTrustStatus.Trusted => StartProxyResultCode.Ok,
+        CertificateTrustStatus.Canceled => StartProxyResultCode.TrustRootCertificateCanceled,
+        _ => StartProxyResultCode.TrustRootCertificateFail,
+    };
 
     internal static StartProxyResultCode GetCertificateFailureCode(Exception exception, KeyIsolationSnapshot serviceBefore)
     {
@@ -378,151 +259,93 @@ sealed partial class CertificateManagerImpl : ICertificateManager
         };
     }
 
-    public StartProxyResultCode SetupRootCertificateWithResult()
+    public bool DeleteRootCertificate() => DeleteRootCertificateWithResult() == StartProxyResultCode.Ok;
+
+    public StartProxyResultCode DeleteRootCertificateWithResult()
     {
-        var serviceBefore = CertificateFailureDiagnostics.Capture();
         try
         {
-            return SetupRootCertificate() ? StartProxyResultCode.Ok : StartProxyResultCode.CertificateOperationFailed;
+            lock (certificateLock)
+            {
+                using var certificate = LoadCertificateForRemoval();
+                if (certificate is not null)
+                {
+                    var removeResult = MapTrustStatus(trustStore.Remove(certificate));
+                    if (removeResult != StartProxyResultCode.Ok)
+                        return removeResult;
+                }
+
+                DeleteFileIfExists(Paths.CerFilePath);
+                DeleteFileIfExists(Paths.PfxFilePath);
+                return StartProxyResultCode.Ok;
+            }
         }
         catch (Exception ex)
         {
-            return GetCertificateFailureCode(ex, serviceBefore);
+            Log.Error(TAG, ex, "Could not delete the accelerator root certificate.");
+            return StartProxyResultCode.TrustRootCertificateFail;
         }
     }
 
-    /// <inheritdoc cref="ICertificateManager.DeleteRootCertificate"/>
-    public bool DeleteRootCertificate()
+    static void DeleteFileIfExists(string path)
     {
-        //if (reverseProxyService.ProxyRunning)
-        //    return false;
-        if (RootCertificate == null)
-        {
-            return true;
-        }
+        if (File.Exists(path))
+            File.Delete(path);
+    }
+
+    X509Certificate2? LoadCertificateForRemoval()
+    {
         try
         {
-            if (OperatingSystem.IsMacOS())
-            {
-                var cer = Serializable.SMP2(RootCertificatePackable);
-                platformService.RemoveCertificate(cer);
-            }
-            else if (OperatingSystem.IsLinux())
-            {
-                DeleteRootCertificateLinux();
-            }
-            else
-            {
-                SharedRemoveTrustedRootCertificate();
-            }
-            var isRootCertificateInstalled = IsRootCertificateInstalled;
-            if (!isRootCertificateInstalled)
-            {
-                RootCertificate = default;
-                RootCertificatePackable = default;
-                var pfxFilePath = Interface.PfxFilePath;
-                var cerFilePath = Interface.CerFilePath;
-                IOPath.FileTryDelete(pfxFilePath);
-                IOPath.FileTryDelete(cerFilePath);
-                return true;
-            }
+            return LoadSigningCertificate() ?? LoadExportedCertificate();
         }
-        catch (CryptographicException)
+        catch (CryptographicException ex)
         {
-            // 取消删除证书
-            return false;
+            var exported = LoadExportedCertificate();
+            if (exported is null)
+                throw;
+
+            Log.Warn(TAG, ex, "Using the exported CA to identify the root certificate for removal.");
+            return exported;
         }
-        catch (Exception e)
-        {
-            e.LogAndShowT(TAG, msg: "DeleteRootCertificate Error");
-            return false;
-        }
-        return false;
     }
 
-    [SupportedOSPlatform("Linux")]
-    void DeleteRootCertificateLinux()
-    {
-
-        var cer = Serializable.SMP2(RootCertificatePackable);
-        platformService.RemoveCertificate(cer);
-    }
-
-    //[SupportedOSPlatform("macOS")]
-    //async void DeleteRootCertificateMacOS()
-    //{
-    //    //using var store = new X509Store(StoreName.My, StoreLocation.LocalMachine);
-    //    //store.Open(OpenFlags.ReadOnly);
-    //    //var collection = store.Certificates.Find(X509FindType.FindByIssuerName, CertificateConstants.RootCertificateName, false);
-    //    //foreach (var item in collection)
-    //    //{
-    //    //    if (item != null)
-    //    //    {
-    //    //        try
-    //    //        {
-    //    //            store.Open(OpenFlags.ReadWrite);
-    //    //            store.Remove(item);
-    //    //        }
-    //    //        catch
-    //    //        {
-    //    //            await platformService.RunShellAsync($"security delete-certificate -Z \\\"{item.GetCertHashString()}\\\"", true);
-    //    //        }
-    //    //    }
-    //    //}
-    //}
-
-    /// <inheritdoc cref="ICertificateManager.IsRootCertificateInstalled"/>
     public bool IsRootCertificateInstalled
     {
         get
         {
-            var result = ICertificateManager.Constants.IsRootCertificateInstalled(this, platformService, RootCertificatePackable);
-            return result;
+            lock (certificateLock)
+            {
+                try
+                {
+                    using var certificate = LoadSigningCertificate();
+                    return certificate is not null && trustStore.IsTrusted(certificate);
+                }
+                catch (Exception ex) when (ex is CryptographicException or IOException or UnauthorizedAccessException)
+                {
+                    Log.Warn(TAG, ex, "Could not verify whether the accelerator root certificate is installed.");
+                    return false;
+                }
+            }
         }
     }
 
     bool? ICertificateManager.IsRootCertificateInstalled2 => IsRootCertificateInstalled;
 
-    /// <summary>
-    /// 检查证书是否已安装并信任
-    /// </summary>
-    /// <param name="certificate2"></param>
-    /// <returns></returns>
-    bool IsCertificateInstalled(X509CertificatePackable packable)
-    {
-        var result = ICertificateManager.Constants.IsCertificateInstalled(platformService, packable);
-        return result;
-    }
-
     public string GetCertificateInfo()
     {
-        var rootCert = RootCertificate;
-        if (rootCert == null)
+        lock (certificateLock)
         {
-            GenerateCertificate();
+            using var certificate = LoadSigningCertificate() ?? LoadExportedCertificate() ?? CreateSigningCertificate();
+            EnsureExportedCertificate(certificate);
+            return new StringBuilder()
+                .AppendLine("Subject：").AppendLine(certificate.Subject)
+                .AppendLine("SerialNumber：").AppendLine(certificate.SerialNumber)
+                .AppendLine("PeriodValidity：")
+                .Append(certificate.GetEffectiveDateString()).Append(" ~ ").AppendLine(certificate.GetExpirationDateString())
+                .AppendLine("SHA256：").AppendLine(certificate.GetCertHashString(HashAlgorithmName.SHA256))
+                .AppendLine("SHA1：").AppendLine(certificate.Thumbprint)
+                .ToString();
         }
-        rootCert = RootCertificate;
-
-        if (rootCert == null)
-        {
-            return "";
-        }
-
-        StringBuilder b = new();
-        b.AppendLine("Subject：");
-        b.AppendLine(rootCert.Subject);
-        b.AppendLine("SerialNumber：");
-        b.AppendLine(rootCert.SerialNumber);
-        b.AppendLine("PeriodValidity：");
-        b.Append(rootCert.GetEffectiveDateString());
-        b.Append(" ~ ");
-        b.Append(rootCert.GetExpirationDateString());
-        b.AppendLine();
-        b.AppendLine("SHA256：");
-        b.AppendLine(rootCert.GetCertHashStringCompat(HashAlgorithmName.SHA256));
-        b.AppendLine("SHA1：");
-        b.AppendLine(rootCert.GetCertHashStringCompat(HashAlgorithmName.SHA1));
-
-        return b.ToString();
     }
 }

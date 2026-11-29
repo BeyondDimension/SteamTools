@@ -16,14 +16,6 @@ abstract class ReverseProxyServiceImpl : IReverseProxySettings
 
     public abstract CertificateManagerImpl CertificateManager { get; }
 
-    /// <summary>
-    /// 获取或设置当前根证书
-    /// </summary>
-    public X509Certificate2? RootCertificate
-    {
-        get => CertificateManager.RootCertificatePackable;
-    }
-
     /// <inheritdoc cref="IReverseProxyService.ProxyRunning"/>
     public abstract bool ProxyRunning { get; }
 
@@ -117,7 +109,8 @@ abstract class ReverseProxyServiceImpl : IReverseProxySettings
             {
                 if (dir.Contains("steam"))
                 {
-                    var pem = RootCertificate!.GetPublicPemCertificateString();
+                    using var certificate = CertificateManager.GetPublicRootCertificate();
+                    var pem = certificate!.GetPublicPemCertificateString();
                     var certifi = Path.Combine(local, dir, "certifi", "cacert.pem");
                     if (File.Exists(certifi))
                     {

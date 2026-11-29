@@ -358,6 +358,9 @@ public enum StartProxyResultCode : byte
     /// <summary>Socket listener access was denied or its address is already in use.</summary>
     ListenerBindFailed = 131,
 
+    /// <summary>Root certificate trust or removal was canceled by the user.</summary>
+    TrustRootCertificateCanceled = 132,
+
     /// <summary>
     /// 早期 Windows 版本且缺少 Windows 更新补丁，Icu 存在 Bug 导致，要么更新操作系统，要么更改配置使用 NLS 重启程序
     /// <para>https://learn.microsoft.com/zh-cn/dotnet/core/extensions/globalization-icu#use-nls-instead-of-icu</para>

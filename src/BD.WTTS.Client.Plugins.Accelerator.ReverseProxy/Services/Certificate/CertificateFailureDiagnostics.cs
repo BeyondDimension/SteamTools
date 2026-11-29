@@ -13,7 +13,7 @@ internal enum CertificateFailureReason
 
 internal readonly record struct KeyIsolationSnapshot(int? StartupType, int? State);
 
-internal static class CertificateFailureDiagnostics
+internal static partial class CertificateFailureDiagnostics
 {
     internal static CertificateFailureReason Classify(Exception exception, bool isWindows, int? startupType, int? state)
     {
@@ -107,17 +107,17 @@ internal static class CertificateFailureDiagnostics
         public uint ServiceType, CurrentState, ControlsAccepted, Win32ExitCode, ServiceSpecificExitCode, CheckPoint, WaitHint;
     }
 
-    [DllImport("advapi32.dll", EntryPoint = "OpenSCManagerW", CharSet = CharSet.Unicode, SetLastError = true)]
-    static extern IntPtr OpenSCManager(string? machineName, string? databaseName, uint desiredAccess);
+    [LibraryImport("advapi32.dll", EntryPoint = "OpenSCManagerW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    private static partial IntPtr OpenSCManager(string? machineName, string? databaseName, uint desiredAccess);
 
-    [DllImport("advapi32.dll", EntryPoint = "OpenServiceW", CharSet = CharSet.Unicode, SetLastError = true)]
-    static extern IntPtr OpenService(IntPtr manager, string serviceName, uint desiredAccess);
+    [LibraryImport("advapi32.dll", EntryPoint = "OpenServiceW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    private static partial IntPtr OpenService(IntPtr manager, string serviceName, uint desiredAccess);
 
-    [DllImport("advapi32.dll", SetLastError = true)]
+    [LibraryImport("advapi32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    static extern bool QueryServiceStatus(IntPtr service, out ServiceStatus status);
+    private static partial bool QueryServiceStatus(IntPtr service, out ServiceStatus status);
 
-    [DllImport("advapi32.dll", SetLastError = true)]
+    [LibraryImport("advapi32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    static extern bool CloseServiceHandle(IntPtr handle);
+    private static partial bool CloseServiceHandle(IntPtr handle);
 }

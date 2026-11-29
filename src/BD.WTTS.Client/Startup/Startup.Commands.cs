@@ -315,8 +315,7 @@ partial class Startup // 自定义控制台命令参数
         //#endif
 
 #if LINUX
-        // -clt linux -i or -d AppDataDirectory
-        //Linux 可以自定义用户文件夹
+        // -clt linux -ceri/-cerd AppDataDirectory
         var linux_ceri = new Option<string>("-ceri")
         {
             Description = Strings.L10nCore_CmdInstallCert,
@@ -329,25 +328,17 @@ partial class Startup // 自定义控制台命令参数
         {
             linux_ceri, linux_cerd,
         };
-        //linux.AddOption(new Option<bool>("-bindProt", "执行允许绑定 443"));
-        linux.SetAction(async parseResult =>
+        linux.SetAction(parseResult =>
         {
-            var ceri = parseResult.GetValue(linux_ceri);
-            var cerd = parseResult.GetValue(linux_cerd);
+            var installDirectory = parseResult.GetValue(linux_ceri);
+            var removeDirectory = parseResult.GetValue(linux_cerd);
+            var install = !string.IsNullOrWhiteSpace(installDirectory);
+            var remove = !string.IsNullOrWhiteSpace(removeDirectory);
+            if (install == remove)
+                return 2;
 
-            if (string.IsNullOrWhiteSpace(ceri) || string.IsNullOrWhiteSpace(ceri))
-                return (int)CommandExitCode.HttpStatusBadRequest;
-            if (!string.IsNullOrWhiteSpace(ceri))
-            {
-                LinuxPlatformServiceImpl.TrustRootCertificateCore(Path.Combine(ceri, CertificateConstants.CerFileName));
-                return (int)CommandExitCode.HttpStatusCodeOk;
-            }
-            if (!string.IsNullOrWhiteSpace(cerd))
-            {
-                LinuxPlatformServiceImpl.RemoveCertificate(Path.Combine(cerd, CertificateConstants.CerFileName));
-                return (int)CommandExitCode.HttpStatusCodeOk;
-            }
-            return (int)CommandExitCode.HttpStatusBadRequest;
+            var certificateArgument = install ? installDirectory! : removeDirectory!;
+            return LinuxPlatformServiceImpl.ChangeSystemCertificate(certificateArgument, install) ? 0 : 1;
         });
         rootCommand.Subcommands.Add(linux);
 #endif

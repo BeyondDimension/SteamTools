@@ -42,55 +42,59 @@ sealed partial class YarpReverseProxyServiceImpl : ReverseProxyServiceImpl, IRev
 
     protected override StartProxyResultCode CheckRootCertificate()
     {
-        if (OperatingSystem.IsWindows())
+        StopCertificateTimer();
+
+        if (!CertificateManager.IsRootCertificateInstalled)
         {
-            var certificateResult = ICertificateManager.Constants.CheckRootCertificate(
-                platformService,
-                CertificateManager);
+            var certificateResult = CertificateManager.SetupRootCertificateWithResult();
             if (certificateResult != StartProxyResultCode.Ok)
                 return certificateResult;
-
-            try
-            {
-                X509Certificate2? cer = CertificateManager.RootCertificatePackable;
-                if (cer is not null &&
-                    DateTime.Now <= cer.NotAfter && cer.NotAfter <= DateTime.Now.AddMilliseconds(int.MaxValue))
-                {
-                    var interval = cer.NotAfter - DateTime.Now;
-
-                    _certificateTimer = new System.Timers.Timer(interval)
-                    {
-                        AutoReset = false,
-                    };
-
-                    _certificateTimer.Elapsed += async (_, _) =>
-                    {
-                        try
-                        {
-                            var result = ICertificateManager.Constants.CheckRootCertificate(
-                                platformService,
-                                CertificateManager);
-
-                            if (result != StartProxyResultCode.Ok)
-                                return;
-
-                            await StopProxyAsync();
-                            await StartProxyImpl();
-                        }
-                        catch (Exception e)
-                        {
-                            e.LogAndShowT(TAG, msg: "CheckRootCertificate in Timer.Elapsed Error");
-                        }
-                    };
-                    _certificateTimer.Start();
-                }
-            }
-            catch (Exception e)
-            {
-                e.LogAndShowT(TAG, msg: "CheckRootCertificate Error");
-            }
         }
+
+        ScheduleCertificateRenewalTimer();
         return StartProxyResultCode.Ok;
+    }
+
+    void ScheduleCertificateRenewalTimer()
+    {
+        try
+        {
+            using var cer = CertificateManager.GetPublicRootCertificate();
+            if (cer is null)
+                return;
+
+            var interval = cer.NotAfter.ToUniversalTime() - DateTime.UtcNow;
+            if (interval <= TimeSpan.Zero || interval.TotalMilliseconds > int.MaxValue)
+                return;
+
+            var timer = new System.Timers.Timer(interval)
+            {
+                AutoReset = false,
+            };
+
+            timer.Elapsed += async (_, _) =>
+            {
+                try
+                {
+                    var result = CertificateManager.SetupRootCertificateWithResult();
+                    if (result != StartProxyResultCode.Ok)
+                        return;
+
+                    await StopProxyAsync();
+                    await StartProxyImpl();
+                }
+                catch (Exception e)
+                {
+                    e.LogAndShowT(TAG, msg: "CheckRootCertificate in Timer.Elapsed Error");
+                }
+            };
+            _certificateTimer = timer;
+            timer.Start();
+        }
+        catch (Exception e)
+        {
+            e.LogAndShowT(TAG, msg: "CheckRootCertificate Error");
+        }
     }
 
     private System.Timers.Timer? _certificateTimer;
@@ -298,6 +302,7 @@ sealed partial class YarpReverseProxyServiceImpl : ReverseProxyServiceImpl, IRev
 
     protected override void DisposeCore()
     {
+        StopCertificateTimer();
         (app as IDisposable)?.Dispose();
     }
 

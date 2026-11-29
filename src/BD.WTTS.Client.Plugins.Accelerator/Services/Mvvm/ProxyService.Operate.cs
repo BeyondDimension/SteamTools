@@ -178,16 +178,9 @@ partial class ProxyService
 #endif
         }
 
-        if (!OperatingSystem.IsWindows())
-        {
-            var checkRootCertificateCode = ICertificateManager.Constants.CheckRootCertificate(
-                  platformService,
-                  ICertificateManager.Constants.Instance);
-            if (checkRootCertificateCode != StartProxyResultCode.Ok)
-            {
-                return Strings.Error_CheckRootCertificateFailed_;
-            }
-        }
+        var certificateResult = await Task.Run(ICertificateManager.Constants.Instance.SetupRootCertificateWithResult);
+        if (certificateResult != StartProxyResultCode.Ok)
+            return new(Strings.L10nAccel_092, CertificateError: certificateResult);
 
         ScriptDTO[]? configuredScripts;
         StartProxyResult startProxyResult;

@@ -100,9 +100,7 @@ public sealed partial class ProxyService
 
     public SourceList<ScriptDTO> ProxyScripts { get; }
 
-    public Task StartOrStopProxyService(bool startOrStop) => StartOrStopProxyService(startOrStop, null);
-
-    internal async Task StartOrStopProxyService(bool startOrStop, Func<Task<bool>>? beforeOperation)
+    public async Task StartOrStopProxyService(bool startOrStop)
     {
         if (startOrStop == ProxyStatus)
         {
@@ -114,9 +112,6 @@ public sealed partial class ProxyService
             ProxyStarting = true;
             try
             {
-                if (beforeOperation != null && !await beforeOperation())
-                    return;
-
                 bool proxyStatusRight;
                 if (startOrStop)
                 {

@@ -118,6 +118,9 @@ false
         8000;
 #endif
 
+    public const int CertificateTrustIpcTimeout = 150_000;
+    public const int CertificateSetupIpcTimeout = CertificateTrustIpcTimeout * 2 + 30_000;
+
 #endif
 
 #if !APP_HOST
