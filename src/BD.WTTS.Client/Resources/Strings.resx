@@ -5783,4 +5783,30 @@
   <data name="Script_Store_Filter_Installed" xml:space="preserve"><value>已安装</value></data>
   <data name="Script_Store_CountFormat" xml:space="preserve"><value>共 {0} 个脚本 · 已安装 {1} 个</value></data>
   <data name="Script_Store_LoadFailed" xml:space="preserve"><value>加载脚本工坊失败，请点击重试。</value></data>
+  <data name="GameList_LayoutList" xml:space="preserve"><value>列表视图</value></data>
+  <data name="GameList_LayoutCompactGrid" xml:space="preserve"><value>详细视图</value></data>
+  <data name="GameList_LayoutGrid" xml:space="preserve"><value>网格视图</value></data>
+  <data name="GameList_SortLabel" xml:space="preserve"><value>排序</value></data>
+  <data name="GameList_SortByName" xml:space="preserve"><value>名称</value></data>
+  <data name="GameList_SortByAppId" xml:space="preserve"><value>App ID</value></data>
+  <data name="GameList_SortBySize" xml:space="preserve"><value>磁盘占用</value></data>
+  <data name="GameList_SortByLastUpdated" xml:space="preserve"><value>最后更新</value></data>
+  <data name="GameList_AppDetail" xml:space="preserve"><value>游戏详情</value></data>
+  <data name="GameList_ViewDetails" xml:space="preserve"><value>查看详情</value></data>
+  <data name="GameList_BasicInfo" xml:space="preserve"><value>基本信息</value></data>
+  <data name="GameList_StorageInfo" xml:space="preserve"><value>安装与存储</value></data>
+  <data name="GameList_CloudArchiveInfo" xml:space="preserve"><value>Steam 云存档</value></data>
+  <data name="GameList_QuickActions" xml:space="preserve"><value>快捷操作</value></data>
+  <data name="GameList_AppType" xml:space="preserve"><value>类型</value></data>
+  <data name="GameList_InstallStatus" xml:space="preserve"><value>安装状态</value></data>
+  <data name="GameList_OriginalName" xml:space="preserve"><value>原始名称</value></data>
+  <data name="GameList_CloudArchiveSupported" xml:space="preserve"><value>支持云存档</value></data>
+  <data name="GameList_CloudArchiveUnsupported" xml:space="preserve"><value>不支持云存档</value></data>
+  <data name="GameList_ParentAppId" xml:space="preserve"><value>父级 App ID</value></data>
+  <data name="GameList_ChildAppCount" xml:space="preserve"><value>子应用 / DLC 数量</value></data>
+  <data name="GameList_CopyAppId" xml:space="preserve"><value>复制 App ID</value></data>
+  <data name="GameList_LocalizedNames" xml:space="preserve"><value>多语言名称</value></data>
+  <data name="GameList_CopyName" xml:space="preserve"><value>复制名称</value></data>
+  <data name="GameList_CopyAllLocalizedNames" xml:space="preserve"><value>复制全部</value></data>
+  <data name="GameList_DefaultName" xml:space="preserve"><value>默认名称</value></data>
 </root>

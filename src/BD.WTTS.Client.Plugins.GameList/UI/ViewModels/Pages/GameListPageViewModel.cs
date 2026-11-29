@@ -30,10 +30,33 @@ public sealed partial class GameListPageViewModel : TabItemViewModel
 
         IsInstalledFilter = GameLibrarySettings.GameInstalledFilter.Value;
         IsCloudArchiveFilter = GameLibrarySettings.GameCloudArchiveFilter.Value;
+        LayoutIndex = LayoutTypeToIndex(GameLibrarySettings.GameLibraryLayoutType.Value);
+        SortOptions =
+        [
+            Strings.GameList_SortByName,
+            Strings.GameList_SortByAppId,
+            Strings.GameList_SortBySize,
+            Strings.GameList_SortByLastUpdated,
+        ];
 
         this.ObserveValue(nameof(IsInstalledFilter), static x => x.IsInstalledFilter).Skip(1)
             .Subscribe(s => GameLibrarySettings.GameInstalledFilter.Value = s)
             .AddTo(this);
+
+        this.ObserveValue(nameof(LayoutIndex), static x => x.LayoutIndex).Skip(1)
+            .DistinctUntilChanged()
+            .Subscribe(index =>
+            {
+                var layoutType = LayoutIndexToType(index);
+                GameLibrarySettings.GameLibraryLayoutType.Value = layoutType;
+                this.RaisePropertyChanged(nameof(LayoutType));
+            })
+            .AddTo(this);
+
+        var sortComparer = this.ObserveValue(nameof(SortIndex), static x => x.SortIndex)
+            .DistinctUntilChanged()
+            .ObserveOn(RxSchedulers.TaskpoolScheduler)
+            .Select(CreateSortComparer);
 
         var searchText = this.ObserveValue(nameof(SearchText), static x => x.SearchText);
         var nameFilter = searchText.Take(1)
@@ -83,7 +106,7 @@ public sealed partial class GameListPageViewModel : TabItemViewModel
             .ObserveOn(RxSchedulers.TaskpoolScheduler)
             .Filter(filter)
             // Keep realized covers when a normal inventory batch arrives.
-            .Sort(SortExpressionComparer<SteamApp>.Ascending(x => x.DisplayName).ThenByDescending(s => s.SizeOnDisk), resetThreshold: ListResetThreshold)
+            .Sort(sortComparer, resetThreshold: ListResetThreshold)
             .ObserveOn(RxSchedulers.MainThreadScheduler)
             .Bind(out _SteamApps, resetThreshold: ListResetThreshold)
             .Subscribe()
@@ -95,6 +118,7 @@ public sealed partial class GameListPageViewModel : TabItemViewModel
                 pageContent: new HideAppsPage(), isOkButton: false);
         });
         RefreshAppCommand = ReactiveCommand.CreateFromTask(SteamConnectService.Current.RefreshGamesListAsync);
+        ShowAppDetailCommand = ReactiveCommand.CreateFromTask<SteamApp>(ShowAppDetailAsync);
 
         AddHideAppListCommand = ReactiveCommand.Create<SteamApp>(AddHideAppList);
         AddAFKAppListCommand = ReactiveCommand.Create<SteamApp>(AddAFKAppList);
@@ -124,26 +148,7 @@ public sealed partial class GameListPageViewModel : TabItemViewModel
 
     Func<SteamApp, bool> PredicateName(string? text)
     {
-        return s =>
-        {
-            if (s == null)
-                return false;
-            if (string.IsNullOrEmpty(text))
-                return true;
-            var name = s.DisplayName;
-            if (name.Contains(text, StringComparison.OrdinalIgnoreCase))
-                return true;
-
-            // App IDs have at most ten decimal digits; avoid a temporary string for
-            // every game on every search/filter evaluation.
-            Span<char> appId = stackalloc char[10];
-            if (s.AppId.TryFormat(appId, out var length) &&
-                ((ReadOnlySpan<char>)appId[..length]).Contains(text.AsSpan(), StringComparison.OrdinalIgnoreCase))
-                return true;
-
-            var pinyinArray = dictPinYinArray.GetValue(name, static value => Pinyin.GetPinyinArray(value));
-            return Pinyin.SearchCompare(text, name, pinyinArray);
-        };
+        return s => GameListDisplayHelper.MatchesSearch(s, text, dictPinYinArray);
     }
 
     Func<SteamApp, bool> PredicateType(IEnumerable<EnumModel<SteamAppType>>? types)
@@ -333,6 +338,43 @@ public sealed partial class GameListPageViewModel : TabItemViewModel
     {
         var url = string.Format(SteamApiUrls.STEAM_NAVGAMESCREENSHOTS_URL, app.AppId);
         Process2.Start(url, useShellExecute: true);
+    }
+
+    public static GridLayoutType LayoutIndexToType(int layoutIndex) =>
+        GameListDisplayHelper.LayoutIndexToType(layoutIndex);
+
+    public static int LayoutTypeToIndex(GridLayoutType layoutType) =>
+        GameListDisplayHelper.LayoutTypeToIndex(layoutType);
+
+    public static IComparer<SteamApp> CreateSortComparer(int sortIndex) =>
+        GameListDisplayHelper.CreateSortComparer(sortIndex);
+
+    public static async Task ShowAppDetailAsync(SteamApp? app)
+    {
+        if (app == null)
+            return;
+
+        var vm = new GameDetailPageViewModel(app);
+        await IWindowManager.Instance.ShowTaskDialogAsync(
+            vm,
+            app.DisplayName,
+            header: Strings.GameList_AppDetail,
+            pageContent: new GameDetailPage(),
+            isOkButton: true,
+            okButtonText: Strings.Close,
+            isCancelButton: false,
+            disableScroll: true,
+            wide: true);
+
+        switch (vm.PendingAction)
+        {
+            case GameDetailPageViewModel.PendingDetailAction.EditAppInfo:
+                EditAppInfoClick(app);
+                break;
+            case GameDetailPageViewModel.PendingDetailAction.UnlockAchievement:
+                UnlockAchievement_Click(app);
+                break;
+        }
     }
 
     public static void OpenFolder(SteamApp app)

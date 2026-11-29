@@ -15551,5 +15551,31 @@ namespace BD.WTTS.Client.Resources {
         public static string L10nGames_EditUndoTitle => ResourceManager.GetString(nameof(L10nGames_EditUndoTitle), resourceCulture);
         public static string L10nGames_EditUndoConfirm => ResourceManager.GetString(nameof(L10nGames_EditUndoConfirm), resourceCulture);
         public static string L10nGames_EditUndoFailed => ResourceManager.GetString(nameof(L10nGames_EditUndoFailed), resourceCulture);
+        public static string GameList_LayoutList => ResourceManager.GetString(nameof(GameList_LayoutList), resourceCulture);
+        public static string GameList_LayoutCompactGrid => ResourceManager.GetString(nameof(GameList_LayoutCompactGrid), resourceCulture);
+        public static string GameList_LayoutGrid => ResourceManager.GetString(nameof(GameList_LayoutGrid), resourceCulture);
+        public static string GameList_SortLabel => ResourceManager.GetString(nameof(GameList_SortLabel), resourceCulture);
+        public static string GameList_SortByName => ResourceManager.GetString(nameof(GameList_SortByName), resourceCulture);
+        public static string GameList_SortByAppId => ResourceManager.GetString(nameof(GameList_SortByAppId), resourceCulture);
+        public static string GameList_SortBySize => ResourceManager.GetString(nameof(GameList_SortBySize), resourceCulture);
+        public static string GameList_SortByLastUpdated => ResourceManager.GetString(nameof(GameList_SortByLastUpdated), resourceCulture);
+        public static string GameList_AppDetail => ResourceManager.GetString(nameof(GameList_AppDetail), resourceCulture);
+        public static string GameList_ViewDetails => ResourceManager.GetString(nameof(GameList_ViewDetails), resourceCulture);
+        public static string GameList_BasicInfo => ResourceManager.GetString(nameof(GameList_BasicInfo), resourceCulture);
+        public static string GameList_StorageInfo => ResourceManager.GetString(nameof(GameList_StorageInfo), resourceCulture);
+        public static string GameList_CloudArchiveInfo => ResourceManager.GetString(nameof(GameList_CloudArchiveInfo), resourceCulture);
+        public static string GameList_QuickActions => ResourceManager.GetString(nameof(GameList_QuickActions), resourceCulture);
+        public static string GameList_AppType => ResourceManager.GetString(nameof(GameList_AppType), resourceCulture);
+        public static string GameList_InstallStatus => ResourceManager.GetString(nameof(GameList_InstallStatus), resourceCulture);
+        public static string GameList_OriginalName => ResourceManager.GetString(nameof(GameList_OriginalName), resourceCulture);
+        public static string GameList_CloudArchiveSupported => ResourceManager.GetString(nameof(GameList_CloudArchiveSupported), resourceCulture);
+        public static string GameList_CloudArchiveUnsupported => ResourceManager.GetString(nameof(GameList_CloudArchiveUnsupported), resourceCulture);
+        public static string GameList_ParentAppId => ResourceManager.GetString(nameof(GameList_ParentAppId), resourceCulture);
+        public static string GameList_ChildAppCount => ResourceManager.GetString(nameof(GameList_ChildAppCount), resourceCulture);
+        public static string GameList_CopyAppId => ResourceManager.GetString(nameof(GameList_CopyAppId), resourceCulture);
+        public static string GameList_LocalizedNames => ResourceManager.GetString(nameof(GameList_LocalizedNames), resourceCulture);
+        public static string GameList_CopyName => ResourceManager.GetString(nameof(GameList_CopyName), resourceCulture);
+        public static string GameList_CopyAllLocalizedNames => ResourceManager.GetString(nameof(GameList_CopyAllLocalizedNames), resourceCulture);
+        public static string GameList_DefaultName => ResourceManager.GetString(nameof(GameList_DefaultName), resourceCulture);
     }
 }

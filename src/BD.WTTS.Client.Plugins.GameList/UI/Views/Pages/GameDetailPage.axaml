@@ -1,0 +1,485 @@
+<UserControl
+    x:Class="BD.WTTS.UI.Views.Pages.GameDetailPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:spp="https://steampp.net/ui"
+    xmlns:ui="using:FluentAvalonia.UI.Controls"
+    d:DesignHeight="560"
+    d:DesignWidth="620"
+    x:CompileBindings="True"
+    x:DataType="spp:GameDetailPageViewModel"
+    mc:Ignorable="d">
+
+    <UserControl.Styles>
+        <Style Selector="Border.detail-card">
+            <Setter Property="Padding" Value="14" />
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+        </Style>
+        <Style Selector="Border.badge">
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="Border.badge.installed">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorSuccessBackgroundBrush}" />
+        </Style>
+        <Style Selector="Border.badge.installed TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        </Style>
+        <Style Selector="Border.badge.accent">
+            <Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+        </Style>
+        <Style Selector="Grid.info-row">
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="ColumnSpacing" Value="12" />
+        </Style>
+        <Style Selector="TextBlock.info-label">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.info-value">
+            <Setter Property="(Grid.Column)" Value="1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.section-title">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+        </Style>
+        <Style Selector="WrapPanel.quick-actions > Button">
+            <Setter Property="Margin" Value="0,0,6,6" />
+            <Setter Property="MinHeight" Value="32" />
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,4,10,12" Spacing="12">
+            <!--  头部封面与核心状态  -->
+            <Border Classes="detail-card">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                    <Border
+                        Width="184"
+                        Height="86"
+                        VerticalAlignment="Top"
+                        Background="{DynamicResource ControlAltFillColorSecondaryBrush}"
+                        ClipToBounds="True"
+                        CornerRadius="6">
+                        <Panel>
+                            <spp:Image2
+                                Name="HeaderCover"
+                                DecodeWidth="240"
+                                FallbackSource="avares://BD.WTTS.Client.Plugins.GameList/UI/Assets/defaultappimage.png"
+                                RenderOptions.BitmapInterpolationMode="HighQuality"
+                                spp:SteamAppImageSource.App="{Binding App}"
+                                spp:SteamAppImageSource.IsHeader="True"
+                                Stretch="UniformToFill" />
+                            <TextBlock
+                                Margin="8,0"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Foreground="White"
+                                IsVisible="{Binding #HeaderCover.IsFailed}"
+                                Text="{Binding App.DisplayName}"
+                                TextAlignment="Center"
+                                TextWrapping="Wrap"
+                                Theme="{StaticResource CaptionTextBlockStyle}" />
+                        </Panel>
+                    </Border>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                            <SelectableTextBlock
+                                FontSize="18"
+                                FontWeight="SemiBold"
+                                Text="{Binding App.DisplayName}"
+                                TextWrapping="Wrap" />
+                            <Button
+                                Grid.Column="1"
+                                Padding="6,4"
+                                VerticalAlignment="Top"
+                                Command="{Binding CopyTextCommand}"
+                                CommandParameter="{Binding App.DisplayName}"
+                                Theme="{StaticResource TransparentButton}"
+                                ToolTip.Tip="{x:Static spp:Strings.GameList_CopyName}">
+                                <ui:FASymbolIcon FontSize="14" Symbol="Copy" />
+                            </Button>
+                        </Grid>
+
+                        <WrapPanel ItemSpacing="6" LineSpacing="6">
+                            <Border Classes="badge">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <TextBlock
+                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                        Text="App ID:"
+                                        Theme="{StaticResource CaptionTextBlockStyle}" />
+                                    <TextBlock
+                                        FontWeight="SemiBold"
+                                        Text="{Binding App.AppId}"
+                                        Theme="{StaticResource CaptionTextBlockStyle}" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Classes="badge">
+                                <TextBlock
+                                    Text="{Binding App.Type, Converter={StaticResource EnumLocalizationNameConverter}}"
+                                    Theme="{StaticResource CaptionTextBlockStyle}" />
+                            </Border>
+
+                            <Border Classes="badge" Classes.installed="{Binding App.IsInstalled}">
+                                <TextBlock
+                                    Text="{Binding InstallStatusText}"
+                                    Theme="{StaticResource CaptionTextBlockStyle}" />
+                            </Border>
+
+                            <Border Classes="badge" IsVisible="{Binding App.IsCloudArchive}">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <ui:FASymbolIcon FontSize="12" Symbol="CloudSyncComplete" />
+                                    <TextBlock
+                                        Text="{Binding CloudStatusText}"
+                                        Theme="{StaticResource CaptionTextBlockStyle}" />
+                                </StackPanel>
+                            </Border>
+                        </WrapPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!--  快捷操作  -->
+            <Border Classes="detail-card">
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="section-title" Text="{x:Static spp:Strings.GameList_QuickActions}" />
+                    <WrapPanel Classes="quick-actions">
+                        <Button
+                            Classes="accent"
+                            Command="{Binding InstallOrStartAppCommand}"
+                            IsVisible="{Binding App.IsInstalled}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ui:FASymbolIcon FontSize="14" Symbol="Play" />
+                                <TextBlock Text="{x:Static spp:Strings.GameList_Play}" />
+                            </StackPanel>
+                        </Button>
+                        <Button
+                            Classes="accent"
+                            Command="{Binding InstallOrStartAppCommand}"
+                            IsVisible="{Binding !App.IsInstalled}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ui:FASymbolIcon FontSize="14" Symbol="Download" />
+                                <TextBlock Text="{x:Static spp:Strings.GameList_Install}" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding EditAppInfoCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ui:FASymbolIcon FontSize="14" Symbol="Edit" />
+                                <TextBlock Text="{x:Static spp:Strings.GameList_EditAppInfo}" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding UnlockAchievementCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ui:FAFontIcon
+                                    FontFamily="{StaticResource SymbolThemeFontFamily}"
+                                    FontSize="14"
+                                    Glyph="&#xEB4F;" />
+                                <TextBlock Text="{x:Static spp:Strings.Achievement_Manage}" />
+                            </StackPanel>
+                        </Button>
+                        <Button
+                            Command="{Binding ManageCloudArchiveCommand}"
+                            IsVisible="{Binding App.IsCloudArchive}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ui:FASymbolIcon FontSize="14" Symbol="CloudSync" />
+                                <TextBlock Text="{x:Static spp:Strings.GameList_CloudArchiveManager}" />
+                            </StackPanel>
+                        </Button>
+                        <Button
+                            Command="{Binding OpenFolderCommand}"
+                            IsVisible="{Binding HasInstalledDir}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ui:FASymbolIcon FontSize="14" Symbol="OpenFolder" />
+                                <TextBlock Text="{x:Static spp:Strings.GameList_OpenFolder}" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding NavAppToSteamViewCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <PathIcon
+                                    Width="14"
+                                    Height="14"
+                                    Data="{StaticResource Steam}" />
+                                <TextBlock Text="{x:Static spp:Strings.GameList_NavToSteamView}" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding OpenStoreUrlCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ui:FASymbolIcon FontSize="14" Symbol="Link" />
+                                <TextBlock Text="{x:Static spp:Strings.GameList_OpenStoreUrl}" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding OpenSteamDbUrlCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ui:FASymbolIcon FontSize="14" Symbol="Link" />
+                                <TextBlock Text="{x:Static spp:Strings.GameList_OpenSteamDBUrl}" />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding OpenSteamCardUrlCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ui:FASymbolIcon FontSize="14" Symbol="Link" />
+                                <TextBlock Text="{x:Static spp:Strings.GameList_OpenSteamCardUrl}" />
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!--  基本信息  -->
+            <Border Classes="detail-card">
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="section-title" Text="{x:Static spp:Strings.GameList_BasicInfo}" />
+
+                    <Grid Classes="info-row" ColumnDefinitions="3*,7*">
+                        <TextBlock Classes="info-label" Text="{x:Static spp:Strings.L10nGames_EditAppId}" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                            <SelectableTextBlock VerticalAlignment="Center" Text="{Binding App.AppId}" />
+                            <Button
+                                Padding="6,2"
+                                Command="{Binding CopyAppIdCommand}"
+                                Theme="{StaticResource TransparentButton}"
+                                ToolTip.Tip="{x:Static spp:Strings.GameList_CopyAppId}">
+                                <ui:FASymbolIcon FontSize="13" Symbol="Copy" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Classes="info-row" ColumnDefinitions="3*,7*">
+                        <TextBlock Classes="info-label" Text="{x:Static spp:Strings.GameList_AppType}" />
+                        <TextBlock Classes="info-value" Text="{Binding App.Type, Converter={StaticResource EnumLocalizationNameConverter}}" />
+                    </Grid>
+
+                    <Grid Classes="info-row" ColumnDefinitions="3*,7*" IsVisible="{Binding HasOriginalName}">
+                        <TextBlock Classes="info-label" Text="{x:Static spp:Strings.GameList_OriginalName}" />
+                        <TextBlock Classes="info-value" Text="{Binding App.BaseName}" />
+                    </Grid>
+
+                    <Grid Classes="info-row" ColumnDefinitions="3*,7*" IsVisible="{Binding HasSortAs}">
+                        <TextBlock Classes="info-label" Text="{x:Static spp:Strings.SortAs}" />
+                        <TextBlock Classes="info-value" Text="{Binding App.SortAs}" />
+                    </Grid>
+
+                    <Grid Classes="info-row" ColumnDefinitions="3*,7*" IsVisible="{Binding HasDeveloper}">
+                        <TextBlock Classes="info-label" Text="{x:Static spp:Strings.Developer}" />
+                        <TextBlock Classes="info-value" Text="{Binding App.Developer}" />
+                    </Grid>
+
+                    <Grid Classes="info-row" ColumnDefinitions="3*,7*" IsVisible="{Binding HasPublisher}">
+                        <TextBlock Classes="info-label" Text="{x:Static spp:Strings.Publisher}" />
+                        <TextBlock Classes="info-value" Text="{Binding App.Publisher}" />
+                    </Grid>
+
+                    <Grid Classes="info-row" ColumnDefinitions="3*,7*" IsVisible="{Binding HasOSList}">
+                        <TextBlock Classes="info-label" Text="{x:Static spp:Strings.SupportSystem}" />
+                        <TextBlock Classes="info-value" Text="{Binding FormattedOSList}" />
+                    </Grid>
+
+                    <Grid Classes="info-row" ColumnDefinitions="3*,7*" IsVisible="{Binding HasParentId}">
+                        <TextBlock Classes="info-label" Text="{x:Static spp:Strings.GameList_ParentAppId}" />
+                        <TextBlock Classes="info-value" Text="{Binding App.ParentId}" />
+                    </Grid>
+
+                    <Grid Classes="info-row" ColumnDefinitions="3*,7*" IsVisible="{Binding HasChildApps}">
+                        <TextBlock Classes="info-label" Text="{x:Static spp:Strings.GameList_ChildAppCount}" />
+                        <TextBlock Classes="info-value" Text="{Binding ChildAppCount}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!--  多语言名称  -->
+            <Border Classes="detail-card" IsVisible="{Binding HasLocalizedNames}">
+                <StackPanel Spacing="8">
+                    <DockPanel>
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Classes="section-title"
+                            DockPanel.Dock="Left"
+                            Text="{x:Static spp:Strings.GameList_LocalizedNames}" />
+                        <Button
+                            Padding="8,3"
+                            HorizontalAlignment="Right"
+                            Command="{Binding CopyAllLocalizedNamesCommand}"
+                            DockPanel.Dock="Right"
+                            Theme="{StaticResource TransparentButton}"
+                            ToolTip.Tip="{x:Static spp:Strings.GameList_CopyAllLocalizedNames}">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <ui:FASymbolIcon FontSize="12" Symbol="Copy" />
+                                <TextBlock Text="{x:Static spp:Strings.GameList_CopyAllLocalizedNames}" Theme="{StaticResource CaptionTextBlockStyle}" />
+                            </StackPanel>
+                        </Button>
+                    </DockPanel>
+
+                    <ItemsControl ItemsSource="{Binding LocalizedNameItems}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="spp:SteamAppLocalizedNameItem">
+                                <Border
+                                    Margin="0,0,0,4"
+                                    Padding="10,6"
+                                    Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                    CornerRadius="4">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                        <Border
+                                            VerticalAlignment="Center"
+                                            Classes="badge"
+                                            Classes.installed="{Binding IsCurrentLanguage}">
+                                            <TextBlock
+                                                Text="{Binding LanguageLabel}"
+                                                Theme="{StaticResource CaptionTextBlockStyle}" />
+                                        </Border>
+                                        <SelectableTextBlock
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            Text="{Binding Name}"
+                                            TextWrapping="Wrap" />
+                                        <Button
+                                            Grid.Column="2"
+                                            Padding="6,2"
+                                            VerticalAlignment="Center"
+                                            Command="{Binding $parent[UserControl].((spp:GameDetailPageViewModel)DataContext).CopyTextCommand}"
+                                            CommandParameter="{Binding Name}"
+                                            Theme="{StaticResource TransparentButton}"
+                                            ToolTip.Tip="{x:Static spp:Strings.GameList_CopyName}">
+                                            <ui:FASymbolIcon FontSize="13" Symbol="Copy" />
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!--  安装与存储  -->
+            <Border Classes="detail-card" IsVisible="{Binding App.IsInstalled}">
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="section-title" Text="{x:Static spp:Strings.GameList_StorageInfo}" />
+
+                    <Grid Classes="info-row" ColumnDefinitions="3*,7*">
+                        <TextBlock Classes="info-label" Text="{x:Static spp:Strings.DiskUsage}" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                            <Border Classes="badge" IsVisible="{Binding HasInstalledDrive}">
+                                <TextBlock Text="{Binding App.InstalledDrive}" Theme="{StaticResource CaptionTextBlockStyle}" />
+                            </Border>
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Text="{Binding App.SizeOnDisk, Converter={StaticResource StringFormatConverter}, ConverterParameter=size}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Classes="info-row" ColumnDefinitions="3*,7*" IsVisible="{Binding HasLastUpdated}">
+                        <TextBlock Classes="info-label" Text="{x:Static spp:Strings.LastUpdatedDateTime}" />
+                        <TextBlock Classes="info-value" Text="{Binding App.LastUpdated, StringFormat={}{0:yyyy-MM-dd HH:mm:ss}}" />
+                    </Grid>
+
+                    <Grid Classes="info-row" ColumnDefinitions="3*,7*" IsVisible="{Binding HasInstalledDir}">
+                        <TextBlock Classes="info-label" Text="{x:Static spp:Strings.InstalledPath}" />
+                        <spp:PathLink
+                            Grid.Column="1"
+                            Command="{Binding OpenFolderCommand}"
+                            Path="{Binding App.InstalledDir}" />
+                    </Grid>
+
+                    <StackPanel Margin="0,4,0,0" IsVisible="{Binding HasLaunchItems}" Spacing="6">
+                        <TextBlock
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="{x:Static spp:Strings.LaunchItem}"
+                            Theme="{StaticResource CaptionTextBlockStyle}" />
+                        <ItemsControl ItemsSource="{Binding App.LaunchItems}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="spp:SteamAppLaunchItem">
+                                    <Border
+                                        Margin="0,0,0,4"
+                                        Padding="10,6"
+                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                        CornerRadius="4">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock
+                                                FontWeight="SemiBold"
+                                                IsVisible="{Binding Label, Converter={StaticResource IsNullConverter}, ConverterParameter=invert}"
+                                                Text="{Binding Label}"
+                                                Theme="{StaticResource CaptionTextBlockStyle}" />
+                                            <TextBlock
+                                                Text="{Binding Executable}"
+                                                TextWrapping="Wrap"
+                                                Theme="{StaticResource CaptionTextBlockStyle}" />
+                                            <TextBlock
+                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                IsVisible="{Binding Arguments, Converter={StaticResource IsNullConverter}, ConverterParameter=invert}"
+                                                Text="{Binding Arguments}"
+                                                TextWrapping="Wrap"
+                                                Theme="{StaticResource CaptionTextBlockStyle}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!--  Steam 云存档  -->
+            <Border Classes="detail-card" IsVisible="{Binding App.IsCloudArchive}">
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="section-title" Text="{x:Static spp:Strings.GameList_CloudArchiveInfo}" />
+
+                    <Grid Classes="info-row" ColumnDefinitions="3*,7*">
+                        <TextBlock Classes="info-label" Text="{x:Static spp:Strings.CloudSaveFileSize}" />
+                        <TextBlock
+                            Classes="info-value"
+                            Text="{Binding App.CloudQuota, Converter={StaticResource StringFormatConverter}, ConverterParameter=size}" />
+                    </Grid>
+
+                    <Grid Classes="info-row" ColumnDefinitions="3*,7*">
+                        <TextBlock Classes="info-label" Text="{x:Static spp:Strings.CloudMaxnumFiles}" />
+                        <TextBlock Classes="info-value" Text="{Binding App.CloudMaxnumFiles}" />
+                    </Grid>
+
+                    <StackPanel Margin="0,4,0,0" IsVisible="{Binding HasSaveFiles}" Spacing="6">
+                        <TextBlock
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="{x:Static spp:Strings.SaveFile}"
+                            Theme="{StaticResource CaptionTextBlockStyle}" />
+                        <ItemsControl ItemsSource="{Binding App.SaveFiles}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="spp:SteamAppSaveFile">
+                                    <Border
+                                        Margin="0,0,0,4"
+                                        Padding="10,6"
+                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                        CornerRadius="4">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock
+                                                FontWeight="SemiBold"
+                                                Text="{Binding Root}"
+                                                Theme="{StaticResource CaptionTextBlockStyle}" />
+                                            <TextBlock
+                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                Text="{Binding FormatDirPath}"
+                                                TextWrapping="Wrap"
+                                                Theme="{StaticResource CaptionTextBlockStyle}" />
+                                            <TextBlock
+                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                IsVisible="{Binding Pattern, Converter={StaticResource IsNullConverter}, ConverterParameter=invert}"
+                                                Text="{Binding Pattern}"
+                                                Theme="{StaticResource CaptionTextBlockStyle}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -37,7 +37,7 @@
 		<Compile Include="..\BD.WTTS.Client.Plugins.GameList\UI\ViewModels\Pages\SteamAppEditApplyHelper.cs">
 			<LinkBase>UI\ViewModels\Pages</LinkBase>
 		</Compile>
-		<Compile Include="..\BD.WTTS.Client.Plugins.GameList\UI\ViewModels\Pages\EditAppDiffBuilder.cs;..\BD.WTTS.Client.Plugins.GameList\UI\ViewModels\Pages\EditAppTreeItemViewModel.cs">
+		<Compile Include="..\BD.WTTS.Client.Plugins.GameList\UI\ViewModels\Pages\EditAppDiffBuilder.cs;..\BD.WTTS.Client.Plugins.GameList\UI\ViewModels\Pages\EditAppTreeItemViewModel.cs;..\BD.WTTS.Client.Plugins.GameList\UI\ViewModels\Pages\GameListDisplayHelper.cs">
 			<LinkBase>UI\ViewModels\Pages</LinkBase>
 		</Compile>
 		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services\Certificate\CertificateFailureDiagnostics.cs" />

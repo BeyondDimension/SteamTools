@@ -7607,4 +7607,30 @@ Farming games: {3}</value>
   <data name="Script_Store_Filter_Installed" xml:space="preserve"><value>Installed</value></data>
   <data name="Script_Store_CountFormat" xml:space="preserve"><value>{0} scripts · {1} installed</value></data>
   <data name="Script_Store_LoadFailed" xml:space="preserve"><value>Failed to load Script Workshop. Please retry.</value></data>
+  <data name="GameList_LayoutList" xml:space="preserve"><value>List view</value></data>
+  <data name="GameList_LayoutCompactGrid" xml:space="preserve"><value>Detailed view</value></data>
+  <data name="GameList_LayoutGrid" xml:space="preserve"><value>Grid view</value></data>
+  <data name="GameList_SortLabel" xml:space="preserve"><value>Sort</value></data>
+  <data name="GameList_SortByName" xml:space="preserve"><value>Name</value></data>
+  <data name="GameList_SortByAppId" xml:space="preserve"><value>App ID</value></data>
+  <data name="GameList_SortBySize" xml:space="preserve"><value>Disk size</value></data>
+  <data name="GameList_SortByLastUpdated" xml:space="preserve"><value>Last updated</value></data>
+  <data name="GameList_AppDetail" xml:space="preserve"><value>Game details</value></data>
+  <data name="GameList_ViewDetails" xml:space="preserve"><value>View details</value></data>
+  <data name="GameList_BasicInfo" xml:space="preserve"><value>Basic info</value></data>
+  <data name="GameList_StorageInfo" xml:space="preserve"><value>Install &amp; storage</value></data>
+  <data name="GameList_CloudArchiveInfo" xml:space="preserve"><value>Steam Cloud</value></data>
+  <data name="GameList_QuickActions" xml:space="preserve"><value>Quick actions</value></data>
+  <data name="GameList_AppType" xml:space="preserve"><value>Type</value></data>
+  <data name="GameList_InstallStatus" xml:space="preserve"><value>Install status</value></data>
+  <data name="GameList_OriginalName" xml:space="preserve"><value>Original name</value></data>
+  <data name="GameList_CloudArchiveSupported" xml:space="preserve"><value>Cloud supported</value></data>
+  <data name="GameList_CloudArchiveUnsupported" xml:space="preserve"><value>Not supported</value></data>
+  <data name="GameList_ParentAppId" xml:space="preserve"><value>Parent App ID</value></data>
+  <data name="GameList_ChildAppCount" xml:space="preserve"><value>Child apps / DLC</value></data>
+  <data name="GameList_CopyAppId" xml:space="preserve"><value>Copy App ID</value></data>
+  <data name="GameList_LocalizedNames" xml:space="preserve"><value>Localized names</value></data>
+  <data name="GameList_CopyName" xml:space="preserve"><value>Copy name</value></data>
+  <data name="GameList_CopyAllLocalizedNames" xml:space="preserve"><value>Copy all</value></data>
+  <data name="GameList_DefaultName" xml:space="preserve"><value>Default</value></data>
 </root>
