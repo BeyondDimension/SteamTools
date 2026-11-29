@@ -180,9 +180,10 @@ public sealed partial class PlatformAccount
                 IcoEncoder.Encode(fs, bitmaps);
                 fs.Flush();
             }
+            var shortcutFileName = SanitizeShortcutFileName(acc.DisplayName ?? acc.AccountName ?? acc.AccountId ?? "SteamAccount");
             var deskTopPath = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                $"{acc.DisplayName ?? acc.AccountName ?? acc.AccountId}.lnk");
+                $"{shortcutFileName}.lnk");
 
             var processPath = Environment.ProcessPath;
             processPath.ThrowIsNull();
@@ -190,11 +191,20 @@ public sealed partial class PlatformAccount
             {
                 platformSwitcher.CreateSystemProtocol(processPath);
             }
-            var args = $"-clt steam -account {acc.AccountName}";
+
+            var accountName = acc.AccountName ?? acc.AccountId ?? string.Empty;
+            var explorerPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            var (targetPath, shortcutArgs) = ResolveAccountShortcutTarget(
+                accountName,
+                processPath,
+                DesktopBridge.IsRunningAsUwp,
+                DesktopBridge.IsRunningAsUwp ? DesktopBridgeHelper.TryGetAppExecutionAliasPath() : null,
+                File.Exists(explorerPath) ? explorerPath : null);
+
             await platformSwitcher.CreateLoginShortcut(
                 deskTopPath,
-                $"{Constants.CUSTOM_URL_SCHEME}args/{HttpUtility.UrlEncode(args)}",
-                null,
+                targetPath,
+                shortcutArgs,
                 null,
                 null,
                 savePath,
@@ -212,6 +222,54 @@ public sealed partial class PlatformAccount
             ex.LogAndShowT(nameof(PlatformAccount));
         }
 #endif
+    }
+
+    public static (string TargetPath, string Arguments) ResolveAccountShortcutTarget(
+        string accountName,
+        string processPath,
+        bool isRunningAsUwp,
+        string? appExecutionAliasPath,
+        string? explorerPath)
+    {
+        var cliArgs = $"-clt steam -account {QuoteShortcutArgument(accountName)}";
+
+        // 统一优先使用 spp:// 协议：通过 explorer.exe 触发 ShellExecute，
+        // Store (MSIX) 版走 AppX 协议激活（无需 HKCR\spp\shell\open\command），
+        // 非 Store 版走 HKCU\Software\Classes\spp 协议命令。
+        if (!string.IsNullOrWhiteSpace(explorerPath))
+        {
+            var protocolUri = $"{Constants.CUSTOM_URL_SCHEME}args/{Uri.EscapeDataString(cliArgs)}";
+            return (explorerPath, $"\"{protocolUri}\"");
+        }
+
+        // 仅当无法通过 explorer.exe 走 spp:// 协议时，才回退到直接启动参数
+        if (isRunningAsUwp && !string.IsNullOrWhiteSpace(appExecutionAliasPath))
+        {
+            return (appExecutionAliasPath, cliArgs);
+        }
+
+        return (processPath, cliArgs);
+    }
+
+    public static string SanitizeShortcutFileName(string name)
+    {
+        var invalidChars = Path.GetInvalidFileNameChars();
+        var sb = new StringBuilder(name.Length);
+        foreach (var ch in name)
+        {
+            sb.Append(Array.IndexOf(invalidChars, ch) >= 0 ? '_' : ch);
+        }
+        var sanitized = sb.ToString().Trim().TrimEnd('.');
+        return string.IsNullOrWhiteSpace(sanitized) ? "SteamAccount" : sanitized;
+    }
+
+    static string QuoteShortcutArgument(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return "\"\"";
+        return value.Any(char.IsWhiteSpace) || value.Contains('"')
+            ? $"\"{value.Replace("\"", "\\\"")}\""
+            : value;
     }
 
     async Task<SKBitmap> Decode(string? avatarImgPath)

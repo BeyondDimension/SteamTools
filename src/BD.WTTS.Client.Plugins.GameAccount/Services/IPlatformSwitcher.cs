@@ -35,12 +35,7 @@ public interface IPlatformSwitcher
     public void CreateSystemProtocol(string targetPath)
     {
 #if WINDOWS
-        using var key = Registry.ClassesRoot.CreateSubKey(Constants.CUSTOM_URL_SCHEME_NAME);
-        key.SetValue("URL Protocol", "");
-        using var shellKey = key.CreateSubKey("shell");
-        using RegistryKey openKey = shellKey.CreateSubKey("open");
-        using RegistryKey commandKey = openKey.CreateSubKey("command");
-        commandKey.SetValue("", "\"" + targetPath + "\" \"%1\"");
+        BD.WTTS.Services.Implementation.WindowsPlatformServiceImpl.RegisterCustomUrlSchemeProtocol(targetPath);
 #endif
     }
 
@@ -55,9 +50,17 @@ public interface IPlatformSwitcher
         CancellationToken cancellationToken = default)
     {
 #if WINDOWS
-        var s = await IPlatformService.IPCRoot.Instance;
-        s.CreateShortcut(pathLink, targetPath, arguments, description, hotkey, iconLocation, workingDirectory);
-        return true;
+        try
+        {
+            BD.WTTS.Services.Implementation.WindowsPlatformServiceImpl.CreateShortcut(pathLink, targetPath, arguments, description, hotkey, iconLocation, workingDirectory);
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            var s = await IPlatformService.IPCRoot.Instance;
+            s.CreateShortcut(pathLink, targetPath, arguments, description, hotkey, iconLocation, workingDirectory);
+            return true;
+        }
 #else
         await Task.CompletedTask;
         return false;

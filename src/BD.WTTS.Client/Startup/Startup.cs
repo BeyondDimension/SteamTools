@@ -29,6 +29,7 @@ public abstract partial class Startup
 
 #if (WINDOWS || MACCATALYST || MACOS || LINUX) && !(IOS || ANDROID)
     string[]? args;
+    string? pendingProtocolUrl;
 
     public Startup(string[]? args = null)
     {
@@ -44,20 +45,15 @@ public abstract partial class Startup
     /// <param name="args"></param>
     /// <returns></returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static string[]? HandleProtocolActivation(ProtocolActivatedEventArgs args)
+    static string? GetProtocolActivationUriString(IProtocolActivatedEventArgs args)
     {
         var uri = args.Uri;
-        if (uri != null)
-        {
-            var urlString = uri.ToString();
-            var argsByCustomUrlScheme = GetArgsByCustomUrlScheme(urlString);
-            if (argsByCustomUrlScheme != null)
-            {
-                return argsByCustomUrlScheme;
-            }
+        if (uri == null)
+            return null;
 
-        }
-        return null;
+        return !string.IsNullOrEmpty(uri.OriginalString)
+            ? uri.OriginalString
+            : uri.AbsoluteUri;
     }
 #endif
 
@@ -74,23 +70,35 @@ public abstract partial class Startup
 #if WINDOWS
         if (DesktopBridge.IsRunningAsUwp)
         {
-            var activatedArgs = AppInstance.GetActivatedEventArgs();
-            if (activatedArgs != null)
+            try
             {
-                switch (activatedArgs.Kind)
+                var activatedArgs = AppInstance.GetActivatedEventArgs();
+                if (activatedArgs != null)
                 {
-                    case ActivationKind.Protocol:
-                        if (activatedArgs is ProtocolActivatedEventArgs protocolActivatedEventArgs)
-                        {
-                            var handledArgs = HandleProtocolActivation(protocolActivatedEventArgs);
-                            if (handledArgs != null)
-                                this.args = handledArgs;
-                        }
-                        break;
-                    case ActivationKind.StartupTask:
-                        this.args = IPlatformService.SystemBootRunArguments.Split(' ');
-                        break;
+                    switch (activatedArgs.Kind)
+                    {
+                        case ActivationKind.Protocol:
+                            if (activatedArgs is IProtocolActivatedEventArgs protocolActivatedEventArgs)
+                            {
+                                var urlString = GetProtocolActivationUriString(protocolActivatedEventArgs);
+                                if (!string.IsNullOrWhiteSpace(urlString))
+                                {
+                                    var handledArgs = GetArgsByCustomUrlScheme(urlString);
+                                    if (handledArgs != null)
+                                        this.args = handledArgs;
+                                    else if (IsMainProcessProtocolUrl(urlString))
+                                        pendingProtocolUrl = urlString;
+                                }
+                            }
+                            break;
+                        case ActivationKind.StartupTask:
+                            this.args = IPlatformService.SystemBootRunArguments.Split(' ');
+                            break;
+                    }
                 }
+            }
+            catch
+            {
             }
         }
 #endif
@@ -111,23 +119,15 @@ public abstract partial class Startup
         {
             #region CUSTOM_URL_SCHEME
 
-            bool analysisCustomUrlSchemeArgs = true;
-
-#if WINDOWS
-            if (DesktopBridge.IsRunningAsUwp)
+            var argsByCustomUrlScheme = GetArgsByCustomUrlScheme(args[0]);
+            if (argsByCustomUrlScheme != null)
             {
-                // 已由 HandleProtocolActivation 处理
-                analysisCustomUrlSchemeArgs = false;
+                args = argsByCustomUrlScheme;
             }
-#endif
-
-            if (analysisCustomUrlSchemeArgs)
+            else if (IsMainProcessProtocolUrl(args[0]))
             {
-                var argsByCustomUrlScheme = GetArgsByCustomUrlScheme(args[0]);
-                if (argsByCustomUrlScheme != null)
-                {
-                    args = argsByCustomUrlScheme;
-                }
+                pendingProtocolUrl = args[0];
+                args = Span<string>.Empty;
             }
 
             #endregion
@@ -169,8 +169,16 @@ public abstract partial class Startup
     const string customUrlSchemeArgs = $"{Constants.CUSTOM_URL_SCHEME}args";
     const string customUrlSchemeArgs2 = $"{Constants.CUSTOM_URL_SCHEME}args/";
 
-    static string[]? GetArgsByCustomUrlScheme(string urlString)
+    public static bool IsMainProcessProtocolUrl(string? urlString) =>
+        !string.IsNullOrWhiteSpace(urlString) &&
+        urlString.Trim().StartsWith(Constants.UrlSchemes.Login, StringComparison.OrdinalIgnoreCase);
+
+    public static string[]? GetArgsByCustomUrlScheme(string? urlString)
     {
+        if (string.IsNullOrWhiteSpace(urlString))
+            return null;
+
+        urlString = urlString.Trim();
         if (urlString.StartsWith(customUrlSchemeArgs2, StringComparison.OrdinalIgnoreCase))
         {
             return GetArgsByCustomUrlSchemeCore(urlString[customUrlSchemeArgs2.Length..]);
@@ -179,13 +187,91 @@ public abstract partial class Startup
         {
             return GetArgsByCustomUrlSchemeCore(urlString[customUrlSchemeArgs.Length..]);
         }
+        else if (TryDecodeSchemePayload(urlString, Constants.UrlSchemes.SwitchAccount, out var account))
+        {
+            return [clt_, "steam", "-account", account];
+        }
+        else if (TryDecodeSchemePayload(urlString, Constants.UrlSchemes.FakeApp, out var fakeAppId))
+        {
+            return [clt_, "app", "-id", fakeAppId];
+        }
+        else if (TryDecodeSchemePayload(urlString, Constants.UrlSchemes.SteamAchievement, out var achievementAppId))
+        {
+            return [clt_, "app", "-id", achievementAppId, "-achievement"];
+        }
+        else if (TryDecodeSchemePayload(urlString, Constants.UrlSchemes.SteamCloudManager, out var cloudAppId))
+        {
+            return [clt_, "app", "-id", cloudAppId, "-cloudmanager"];
+        }
         return null;
+    }
+
+    static bool TryDecodeSchemePayload(string urlString, string prefix, out string payload)
+    {
+        payload = string.Empty;
+        if (!urlString.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var raw = urlString[prefix.Length..].TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(raw))
+            return false;
+
+        payload = HttpUtility.UrlDecode(raw).Trim();
+        return !string.IsNullOrWhiteSpace(payload);
     }
 
     static string[] GetArgsByCustomUrlSchemeCore(string value)
     {
-        var args = HttpUtility.UrlDecode(value).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return args;
+        var decoded = HttpUtility.UrlDecode(value.TrimEnd('/'));
+        return SplitCommandLineArguments(decoded);
+    }
+
+    static string[] SplitCommandLineArguments(string commandLine)
+    {
+        if (string.IsNullOrWhiteSpace(commandLine))
+            return Array.Empty<string>();
+
+        var result = new List<string>();
+        var current = new StringBuilder();
+        var inQuotes = false;
+        var hasToken = false;
+
+        for (var i = 0; i < commandLine.Length; i++)
+        {
+            var c = commandLine[i];
+            if (c == '\\' && i + 1 < commandLine.Length && commandLine[i + 1] == '"')
+            {
+                current.Append('"');
+                hasToken = true;
+                i++;
+                continue;
+            }
+            if (c == '"')
+            {
+                inQuotes = !inQuotes;
+                hasToken = true;
+                continue;
+            }
+            if (char.IsWhiteSpace(c) && !inQuotes)
+            {
+                if (hasToken || current.Length > 0)
+                {
+                    result.Add(current.ToString());
+                    current.Clear();
+                    hasToken = false;
+                }
+                continue;
+            }
+            current.Append(c);
+            hasToken = true;
+        }
+
+        if (hasToken || current.Length > 0)
+        {
+            result.Add(current.ToString());
+        }
+
+        return result.ToArray();
     }
 
     #endregion

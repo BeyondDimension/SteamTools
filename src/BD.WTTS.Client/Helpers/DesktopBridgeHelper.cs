@@ -6,7 +6,7 @@ using Windows.ApplicationModel.Activation;
 // ReSharper disable once CheckNamespace
 namespace BD.WTTS;
 
-sealed class DesktopBridgeHelper : DesktopBridge
+public sealed class DesktopBridgeHelper : DesktopBridge
 {
     DesktopBridgeHelper() => throw new NotSupportedException();
 
@@ -26,6 +26,45 @@ sealed class DesktopBridgeHelper : DesktopBridge
         }
         IsRunningAsUwp = true;
         return true;
+    }
+    internal static string? TryGetPackageFamilyName()
+    {
+        if (!IsRunningAsUwp)
+            return null;
+        try
+        {
+            var familyName = Package.Current.Id.FamilyName;
+            return string.IsNullOrWhiteSpace(familyName) ? null : familyName;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static string? TryGetAppExecutionAliasPath(string aliasFileName = "Steam++.exe")
+    {
+        if (!IsRunningAsUwp || string.IsNullOrWhiteSpace(aliasFileName))
+            return null;
+
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (string.IsNullOrWhiteSpace(localAppData))
+            return null;
+
+        var windowsAppsDir = Path.Combine(localAppData, "Microsoft", "WindowsApps");
+        var familyName = TryGetPackageFamilyName();
+        if (!string.IsNullOrWhiteSpace(familyName))
+        {
+            var packageScopedAlias = Path.Combine(windowsAppsDir, familyName, aliasFileName);
+            if (File.Exists(packageScopedAlias))
+                return packageScopedAlias;
+        }
+
+        var sharedAlias = Path.Combine(windowsAppsDir, aliasFileName);
+        if (File.Exists(sharedAlias))
+            return sharedAlias;
+
+        return null;
     }
 }
 #endif

@@ -252,6 +252,137 @@ public sealed class GameAccountPlatformSwitcherTest
         var unprotected = CredentialSessionHelper.DefaultBackend.Unprotect(protectedBytes);
         Assert.That(unprotected, Is.EqualTo(payload));
     }
+
+    [Test]
+    public void AccountShortcutTarget_UnifiesOnSppProtocolWithDirectFallback()
+    {
+        const string processPath = @"D:\Steam++\Steam++.exe";
+        const string aliasPath = @"C:\Users\Test\AppData\Local\Microsoft\WindowsApps\PkgFamily\Steam++.exe";
+        const string explorerPath = @"C:\Windows\explorer.exe";
+
+        // Store (MSIX) primary: unified spp:// via explorer.exe (triggers AppX protocol activation)
+        var (storeTarget, storeArgs) = PlatformAccount.ResolveAccountShortcutTarget(
+            "steam user", processPath, isRunningAsUwp: true, aliasPath, explorerPath);
+        Assert.That(storeTarget, Is.EqualTo(explorerPath));
+        Assert.That(storeArgs, Does.StartWith("\"spp://args/").And.EndWith("\""));
+        Assert.That(
+            Startup.GetArgsByCustomUrlScheme(storeArgs.Trim('"')),
+            Is.EqualTo(new[] { "-clt", "steam", "-account", "steam user" }));
+
+        // Non-Store desktop primary: also unified spp:// via explorer.exe
+        var (desktopTarget, desktopArgs) = PlatformAccount.ResolveAccountShortcutTarget(
+            "steam_user", processPath, isRunningAsUwp: false, appExecutionAliasPath: null, explorerPath);
+        Assert.That(desktopTarget, Is.EqualTo(explorerPath));
+        Assert.That(desktopArgs, Does.StartWith("\"spp://args/").And.EndWith("\""));
+        Assert.That(
+            Startup.GetArgsByCustomUrlScheme(desktopArgs.Trim('"')),
+            Is.EqualTo(new[] { "-clt", "steam", "-account", "steam_user" }));
+
+        // Store fallback when explorer.exe is unavailable: direct AppExecutionAlias + CLI args
+        var (storeFallbackTarget, storeFallbackArgs) = PlatformAccount.ResolveAccountShortcutTarget(
+            "steam_user", processPath, isRunningAsUwp: true, aliasPath, explorerPath: null);
+        Assert.That(storeFallbackTarget, Is.EqualTo(aliasPath));
+        Assert.That(storeFallbackArgs, Is.EqualTo("-clt steam -account steam_user"));
+
+        // Non-Store fallback when explorer.exe is unavailable: direct exe + CLI args
+        var (desktopFallbackTarget, desktopFallbackArgs) = PlatformAccount.ResolveAccountShortcutTarget(
+            "steam_user", processPath, isRunningAsUwp: false, appExecutionAliasPath: null, explorerPath: null);
+        Assert.That(desktopFallbackTarget, Is.EqualTo(processPath));
+        Assert.That(desktopFallbackArgs, Is.EqualTo("-clt steam -account steam_user"));
+    }
+
+    [Test]
+    public void CustomUrlSchemeArgs_ParsesAllSppSchemes()
+    {
+        Assert.That(
+            Startup.GetArgsByCustomUrlScheme("spp://args/-clt+steam+-account+legacy_user"),
+            Is.EqualTo(new[] { "-clt", "steam", "-account", "legacy_user" }));
+
+        Assert.That(
+            Startup.GetArgsByCustomUrlScheme("SPP://args/-clt%20steam%20-account%20%22my%20user%22/"),
+            Is.EqualTo(new[] { "-clt", "steam", "-account", "my user" }));
+
+        Assert.That(
+            Startup.GetArgsByCustomUrlScheme("spp://args/-clt%20steam%20-account%20plus%2Buser"),
+            Is.EqualTo(new[] { "-clt", "steam", "-account", "plus+user" }));
+
+        Assert.That(
+            Startup.GetArgsByCustomUrlScheme("spp://steam/switchaccount/my%20account/"),
+            Is.EqualTo(new[] { "-clt", "steam", "-account", "my account" }));
+
+        Assert.That(
+            Startup.GetArgsByCustomUrlScheme("spp://steam/fakeapp/730"),
+            Is.EqualTo(new[] { "-clt", "app", "-id", "730" }));
+
+        Assert.That(
+            Startup.GetArgsByCustomUrlScheme("spp://steam/achievement/730/"),
+            Is.EqualTo(new[] { "-clt", "app", "-id", "730", "-achievement" }));
+
+        Assert.That(
+            Startup.GetArgsByCustomUrlScheme("spp://steam/cloudmanager/730"),
+            Is.EqualTo(new[] { "-clt", "app", "-id", "730", "-cloudmanager" }));
+
+        Assert.That(Startup.GetArgsByCustomUrlScheme("spp://login/token123"), Is.Null);
+        Assert.That(Startup.IsMainProcessProtocolUrl("spp://login/token123"), Is.True);
+        Assert.That(Startup.IsMainProcessProtocolUrl("SPP://LOGIN/token123"), Is.True);
+        Assert.That(Startup.IsMainProcessProtocolUrl("spp://args/-clt%20steam"), Is.False);
+    }
+
+    [Test]
+    public void ExtractExecutableFromShellCommand_HandlesQuotedAndUnquotedCommands()
+    {
+        Assert.That(
+            BD.WTTS.Services.Implementation.WindowsPlatformServiceImpl.ExtractExecutableFromShellCommand("\"C:\\Program Files\\Steam++\\Steam++.exe\" \"%1\""),
+            Is.EqualTo(@"C:\Program Files\Steam++\Steam++.exe"));
+        Assert.That(
+            BD.WTTS.Services.Implementation.WindowsPlatformServiceImpl.ExtractExecutableFromShellCommand(@"D:\Steam++\Steam++.exe %1"),
+            Is.EqualTo(@"D:\Steam++\Steam++.exe"));
+        Assert.That(
+            BD.WTTS.Services.Implementation.WindowsPlatformServiceImpl.ExtractExecutableFromShellCommand(null),
+            Is.Null);
+    }
+
+    [Test]
+    public void SanitizeShortcutFileName_RemovesInvalidCharacters()
+    {
+        Assert.That(PlatformAccount.SanitizeShortcutFileName("User:Name/Test*?. "), Is.EqualTo("User_Name_Test__"));
+        Assert.That(PlatformAccount.SanitizeShortcutFileName("   "), Is.EqualTo("SteamAccount"));
+    }
+
+    [Test]
+    public void WindowsCreateShortcut_CreatesWorkingLnkAndUrlShortcuts()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"wtts-shortcut-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var explorerPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            var lnkPath = Path.Combine(tempDir, "Test🎮Account.lnk");
+            BD.WTTS.Services.Implementation.WindowsPlatformServiceImpl.CreateShortcut(
+                lnkPath,
+                explorerPath,
+                "\"spp://args/-clt%20steam%20-account%20demo\"",
+                description: "Steam Account");
+            Assert.That(File.Exists(lnkPath), Is.True);
+            Assert.That(new FileInfo(lnkPath).Length, Is.GreaterThan(0));
+
+            var urlPath = Path.Combine(tempDir, "TestAccount.url");
+            BD.WTTS.Services.Implementation.WindowsPlatformServiceImpl.CreateShortcut(
+                urlPath,
+                "spp://args/-clt%20steam%20-account%20demo",
+                iconLocation: explorerPath);
+            Assert.That(File.Exists(urlPath), Is.True);
+            var urlText = File.ReadAllText(urlPath);
+            Assert.That(urlText, Does.Contain("[InternetShortcut]"));
+            Assert.That(urlText, Does.Contain("URL=spp://args/-clt%20steam%20-account%20demo"));
+            Assert.That(urlText, Does.Contain("IconFile=" + explorerPath));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, recursive: true);
+        }
+    }
 #endif
 
     static PlatformAccount CreateCredentialSessionPlatform(string authDir, string webViewDir, string target)

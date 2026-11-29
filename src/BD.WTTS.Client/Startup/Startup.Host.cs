@@ -128,6 +128,9 @@ partial class Startup // 配置 Host
                 return;
             }
             singleInstancePipeline.ThrowIsNull().MessageReceived += OnMessageReceived;
+#if WINDOWS
+            WindowsPlatformServiceImpl.EnsureCustomUrlSchemeProtocol(DesktopBridge.IsRunningAsUwp);
+#endif
 #if STARTUP_WATCH_TRACE || DEBUG
             WatchTrace.Record("InitSingleInstancePipeline");
 #endif
@@ -273,6 +276,23 @@ partial class Startup // 配置 Host
                     }
                     break;
                 default:
+                    if (value.StartsWith(Constants.UrlSchemes.Login, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var token = value[Constants.UrlSchemes.Login.Length..].Trim().TrimEnd('/');
+                        if (!string.IsNullOrWhiteSpace(token))
+                        {
+                            try
+                            {
+                                await UIApplicationTCS.Task;
+                                await ThirdPartyLoginHelper.LoginForStr(token);
+                            }
+                            catch (Exception ex)
+                            {
+                                GlobalExceptionHandler.Handler(ex, nameof(OnMessageReceived));
+                            }
+                        }
+                        break;
+                    }
                     var args = value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                     if (args.Length >= 1)
                     {

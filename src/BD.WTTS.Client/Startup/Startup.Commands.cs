@@ -45,7 +45,8 @@ partial class Startup // 自定义控制台命令参数
         };
         main.SetAction(parseResult =>
         {
-            RunUIApplication();
+            var protocolUrl = pendingProtocolUrl;
+            RunUIApplication(sendMessage: string.IsNullOrWhiteSpace(protocolUrl) ? null : () => protocolUrl);
         });
         rootCommand.Subcommands.Add(main);
 
@@ -149,7 +150,10 @@ partial class Startup // 自定义控制台命令参数
                 if (!WindowsPlatformServiceImpl.IsPrivilegedProcess)
                 {
                     // 必须使用管理员权限进行操作
-                    await RunSelfAsAdministrator($"-clt steam -account {account}");
+                    var quotedAccount = account.Any(char.IsWhiteSpace) || account.Contains('"')
+                        ? $"\"{account.Replace("\"", "\\\"")}\""
+                        : account;
+                    await RunSelfAsAdministrator($"-clt steam -account {quotedAccount}");
                     return;
                 }
 #endif
