@@ -6,6 +6,7 @@
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:s="https://steampp.net/services"
 	xmlns:spp="https://steampp.net/ui"
+	xmlns:controls="using:BD.WTTS.UI.Views.Controls"
 	xmlns:ui="using:FluentAvalonia.UI.Controls"
 	d:DesignHeight="520"
 	d:DesignWidth="560"
@@ -28,6 +29,29 @@
 		<Style Selector="ScrollViewer.page-scroll">
 			<Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
 			<Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+		</Style>
+		<Style Selector="spp|AppItem.steam-grid-card">
+			<Setter Property="Template">
+				<ControlTemplate>
+					<Border Name="LayoutRoot" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+					        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+					        ClipToBounds="True">
+						<Grid RowDefinitions="*,Auto">
+							<ContentPresenter Content="{TemplateBinding Image}" HorizontalContentAlignment="Stretch"
+							                  VerticalContentAlignment="Stretch" ClipToBounds="True" />
+							<Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="4" Margin="8,4">
+								<TextBlock Text="{TemplateBinding Title}" TextTrimming="CharacterEllipsis"
+								           VerticalAlignment="Center" Theme="{StaticResource CaptionTextBlockStyle}" />
+								<DropDownButton Grid.Column="1" Padding="6" Flyout="{TemplateBinding MoreFlyout}"
+								                AutomationProperties.Name="{x:Static spp:Strings.L10nGames_EditMore}"
+								                Theme="{StaticResource TransparentButton}">
+									<ui:FASymbolIcon Symbol="More" FontSize="16" />
+								</DropDownButton>
+							</Grid>
+						</Grid>
+					</Border>
+				</ControlTemplate>
+			</Setter>
 		</Style>
 		<Style Selector="Border.card">
 			<Setter Property="Padding" Value="16" />
@@ -134,7 +158,7 @@
 					<Border Classes="card">
 						<StackPanel Spacing="12">
 							<Grid Classes="row" ColumnDefinitions="3*,7*">
-								<TextBlock Classes="label" Text="AppId" />
+								<TextBlock Classes="label" Text="{x:Static spp:Strings.L10nGames_EditAppId}" />
 								<TextBlock Classes="value" Text="{Binding App.AppId}" />
 							</Grid>
 							<Grid Classes="row" ColumnDefinitions="3*,7*">
@@ -198,7 +222,7 @@
 								HorizontalAlignment="Right"
 								VerticalAlignment="Center"
 								Classes="hint"
-								Text="SteamGridDB" />
+								Text="{x:Static spp:Strings.L10nGames_SteamGridDB}" />
 						</Grid>
 					</Border>
 					<spp:ContentLoader
@@ -206,24 +230,21 @@
 						IsLoading="{Binding IsLoadingSteamGrid}"
 						IsShowNoResultText="{Binding IsSteamGridEmpty}"
 						NoResultMessage="{x:Static spp:Strings.FailedGetImageFromSteamGridDB}">
-						<ScrollViewer Classes="page-scroll">
-							<ItemsControl
-								Margin="0,0,12,12"
-								ItemsSource="{Binding SteamGridItems}"
-								ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-								ScrollViewer.VerticalScrollBarVisibility="Auto">
-								<ItemsControl.ItemsPanel>
-									<ItemsPanelTemplate>
-										<WrapPanel Orientation="Horizontal" />
-									</ItemsPanelTemplate>
-								</ItemsControl.ItemsPanel>
-								<ItemsControl.ItemTemplate>
-									<DataTemplate DataType="{x:Type spp:SteamGridItem}">
+						<ScrollViewer Classes="page-scroll" HorizontalContentAlignment="Stretch">
+							<controls:SteamGridItemsRepeater x:Name="SteamGridRepeater"
+							                    Margin="0,0,10,12" HorizontalAlignment="Stretch"
+							                    ItemsSource="{Binding SteamGridItems}">
+								<controls:SteamGridItemsRepeater.Layout>
+									<ui:FAUniformGridLayout ItemsStretch="Fill" ItemsJustification="Start"
+									                        MinColumnSpacing="10" MinRowSpacing="10"
+									                        MinItemWidth="145" MinItemHeight="250" />
+								</controls:SteamGridItemsRepeater.Layout>
+								<controls:SteamGridItemsRepeater.ItemTemplate>
+									<DataTemplate x:DataType="spp:SteamGridItem">
 										<spp:AppItem
 											Title="{Binding Author.Name}"
-											MaxWidth="150"
-											Margin="5"
-											Classes="Vertical"
+											HorizontalAlignment="Stretch"
+											Classes="steam-grid-card"
 											Cursor="Hand"
 											Tapped="SteamGridDBItem_Tapped"
 											ToolTip.Tip="{Binding Author.Name}">
@@ -245,15 +266,15 @@
 											</spp:AppItem.MoreFlyout>
 											<spp:AppItem.Image>
 												<spp:Image2
-													Width="150"
-													DecodeWidth="150"
+													HorizontalAlignment="Stretch"
+													VerticalAlignment="Stretch"
 													Source="{Binding Thumb}"
 													Stretch="Uniform" />
 											</spp:AppItem.Image>
 										</spp:AppItem>
 									</DataTemplate>
-								</ItemsControl.ItemTemplate>
-							</ItemsControl>
+								</controls:SteamGridItemsRepeater.ItemTemplate>
+							</controls:SteamGridItemsRepeater>
 						</ScrollViewer>
 					</spp:ContentLoader>
 				</Grid>
@@ -287,7 +308,7 @@
 										           Text="{x:Static spp:Strings.HorizontalTitlePage}" />
 										<TextBlock
 											Classes="hint"
-											Text="460 x 215 px"
+											Text="{x:Static spp:Strings.L10nGames_ArtworkHeaderResolution}"
 											ToolTip.Tip="{x:Static spp:Strings.RecommendedResolution}" />
 									</StackPanel>
 									<StackPanel
@@ -337,7 +358,7 @@
 										           Text="{x:Static spp:Strings.Background}" />
 										<TextBlock
 											Classes="hint"
-											Text="1920 x 620 px"
+											Text="{x:Static spp:Strings.L10nGames_ArtworkHeroResolution}"
 											ToolTip.Tip="{x:Static spp:Strings.RecommendedResolution}" />
 									</StackPanel>
 									<StackPanel
@@ -384,7 +405,7 @@
 										           Text="{x:Static spp:Strings.VerticalTitlePage}" />
 										<TextBlock
 											Classes="hint"
-											Text="600 x 900 px"
+											Text="{x:Static spp:Strings.L10nGames_ArtworkGridResolution}"
 											ToolTip.Tip="{x:Static spp:Strings.RecommendedResolution}" />
 									</StackPanel>
 									<StackPanel
@@ -433,7 +454,7 @@
 										           Text="{x:Static spp:Strings.Icon}" />
 										<TextBlock
 											Classes="hint"
-											Text="120 x 120 px"
+											Text="{x:Static spp:Strings.L10nGames_ArtworkLogoResolution}"
 											ToolTip.Tip="{x:Static spp:Strings.RecommendedResolution}" />
 									</StackPanel>
 									<StackPanel
@@ -612,15 +633,15 @@
 								<Border Classes="card">
 									<StackPanel Spacing="12">
 										<Grid Classes="row" ColumnDefinitions="3*,7*">
-											<TextBlock Classes="label" Text="Root" />
+											<TextBlock Classes="label" Text="{x:Static spp:Strings.L10nGames_EditCloudRoot}" />
 											<TextBlock Classes="value" Text="{Binding Root}" />
 										</Grid>
 										<Grid Classes="row" ColumnDefinitions="3*,7*">
-											<TextBlock Classes="label" Text="Path" />
+											<TextBlock Classes="label" Text="{x:Static spp:Strings.L10nGames_EditCloudPath}" />
 											<TextBlock Classes="value" Text="{Binding Path}" />
 										</Grid>
 										<Grid Classes="row" ColumnDefinitions="3*,7*">
-											<TextBlock Classes="label" Text="Pattern" />
+											<TextBlock Classes="label" Text="{x:Static spp:Strings.L10nGames_EditCloudPattern}" />
 											<TextBlock Classes="value" Text="{Binding Pattern}" />
 										</Grid>
 										<Grid Classes="row" ColumnDefinitions="3*,7*">

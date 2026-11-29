@@ -1,6 +1,7 @@
 using SJsonSerializer = System.Text.Json.JsonSerializer;
 using Newtonsoft.Json.Linq;
 using System.Text.Json.Nodes;
+using BD.WTTS.Helpers;
 using AppResources = BD.WTTS.Client.Resources.Strings;
 
 namespace BD.WTTS.Services.Implementation;
@@ -13,6 +14,9 @@ public sealed class BasicPlatformSwitcher : IPlatformSwitcher
     {
         this.platformService = platformService;
     }
+
+    static string StripRegistryPrefix(string path)
+        => path.StartsWith("REG:", StringComparison.Ordinal) ? path[4..] : path;
 
     async ValueTask<bool> BasicCopyInAccount(string accId, PlatformAccount platform)
     {
@@ -38,9 +42,9 @@ public sealed class BasicPlatformSwitcher : IPlatformSwitcher
 #if WINDOWS
         if (platform.UniqueIdType is UniqueIdType.REGKEY && !string.IsNullOrEmpty(platform.UniqueIdPath))
         {
-            var uniqueId = JTokenHelper.ReadDict(platform.FullName).FirstOrDefault(x => x.Value == accName).Key;
+            var uniqueId = allIds.FirstOrDefault(x => x.Value == accName).Key;
 
-            if (!string.IsNullOrEmpty(uniqueId) && !IRegistryService.Instance.SetRegistryKey(platform.UniqueIdPath, uniqueId)) // Remove "REG:" and read data
+            if (!string.IsNullOrEmpty(uniqueId) && !IRegistryService.Instance.SetRegistryKey(StripRegistryPrefix(platform.UniqueIdPath), uniqueId)) // Remove "REG:" and read data
             {
                 Toast.Show(ToastIcon.Info, AppResources.Info_AccountAlreadyLogin);
                 return false;
@@ -48,7 +52,8 @@ public sealed class BasicPlatformSwitcher : IPlatformSwitcher
         }
 #endif
 
-        var regJson = platform.UniqueIdPath.StartsWith("REG:") ? JTokenHelper.ReadRegJson(platform.RegJsonPath(accName)) : new Dictionary<string, string>();
+        var hasRegistryLoginFiles = platform.LoginFiles.Keys.Any(static x => x.StartsWith("REG:", StringComparison.Ordinal));
+        var regJson = hasRegistryLoginFiles ? JTokenHelper.ReadRegJson(platform.RegJsonPath(accName)) : new Dictionary<string, string>();
 
         foreach (var (accFile, savedFile) in platform.LoginFiles)
         {
@@ -77,7 +82,14 @@ public sealed class BasicPlatformSwitcher : IPlatformSwitcher
             if (accFile.StartsWith("JSON"))
             {
                 JToken? jToken = null;
-                JTokenHelper.TryReadJsonFile(Path.Join(localCachePath, savedFile), ref jToken);
+                var savedJsonPath = Path.Join(localCachePath, savedFile);
+                if (!JTokenHelper.TryReadJsonFile(savedJsonPath, ref jToken) && File.Exists(savedJsonPath))
+                {
+                    // Backwards compatibility for legacy unquoted string values saved before JsonTextWriter fix.
+                    var rawText = File.ReadAllText(savedJsonPath).Trim();
+                    if (!string.IsNullOrEmpty(rawText))
+                        jToken = new JValue(rawText);
+                }
 
                 var path = IOPath.ExpandEnvironmentVariables(accFile, platform.FolderPath).Split("::")[1];
                 var selector = accFile.Split("::")[2];
@@ -127,14 +139,63 @@ public sealed class BasicPlatformSwitcher : IPlatformSwitcher
             }
         }
 
+        // Credential-backed session (e.g. Epic Games Launcher v2): validate target snapshot before modifying live state.
+        if (platform.CredentialSession != null)
+        {
+            if (string.IsNullOrEmpty(account?.AccountId))
+            {
+                if (!CredentialSessionHelper.TryApplySession(platform, targetSnapshot: null))
+                {
+                    Toast.Show(ToastIcon.Error, AppResources.Error_DelFileFailedRunning);
+                    return false;
+                }
+            }
+            else
+            {
+                var allIds = JTokenHelper.ReadDict(platform.IdsJsonPath);
+                if (!allIds.TryGetValue(account.AccountId, out var accName) || string.IsNullOrEmpty(accName))
+                {
+                    Toast.Show(ToastIcon.Error, "No data in platform: " + platform.FullName);
+                    return false;
+                }
+
+                var localCachePath = Path.Combine(platform.PlatformLoginCache, accName);
+                if (!CredentialSessionHelper.TryLoadValidatedSnapshot(platform, localCachePath, account.AccountId, out var snapshot) || snapshot == null)
+                {
+                    Toast.Show(ToastIcon.Error, AppResources.Error_CannotFindAccountFile_.Format(platform.CredentialSession.SnapshotFile));
+                    return false;
+                }
+
+                try
+                {
+                    if (!CredentialSessionHelper.TryApplySession(platform, snapshot))
+                    {
+                        Toast.Show(ToastIcon.Error, AppResources.Error_CopyFileFailed);
+                        return false;
+                    }
+                }
+                finally
+                {
+                    CredentialSessionHelper.WipeSnapshot(snapshot);
+                }
+            }
+
+            RunPlatformProcess(platform, false);
+            return true;
+        }
+
         // Clear current login
         await ClearCurrentLoginUser(platform);
 
-        // Copy saved files in
+        // Copy saved files in, or clear transient login-browser files when logging in a new account
         if (!string.IsNullOrEmpty(account?.AccountId))
         {
             if (!await BasicCopyInAccount(account.AccountId, platform)) return false;
             //Globals.AddTrayUser(platform.SafeName, $"+{platform.PrimaryId}:" + accId, accName, BasicSettings.TrayAccNumber); // Add to Tray list, using first Identifier
+        }
+        else
+        {
+            ClearAddNewFiles(platform);
         }
 
         //if (BasicSettings.AutoStart)
@@ -165,14 +226,46 @@ public sealed class BasicPlatformSwitcher : IPlatformSwitcher
         return result;
     }
 
+    internal static void ClearAddNewFiles(PlatformAccount platform)
+    {
+        if (!platform.AddNewFilesToClear.Any_Nullable())
+            return;
+
+        foreach (var rawPath in platform.AddNewFilesToClear!)
+        {
+            if (string.IsNullOrWhiteSpace(rawPath))
+                continue;
+
+            var parts = rawPath.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Any(static p => p == ".."))
+            {
+                Log.Warn(nameof(BasicPlatformSwitcher), $"Skipping unsafe AddNewFilesToClear path: {rawPath}");
+                continue;
+            }
+
+            var expandedPath = IOPath.ExpandEnvironmentVariables(rawPath, platform.FolderPath);
+            if (string.IsNullOrEmpty(expandedPath) || Directory.Exists(expandedPath) || !File.Exists(expandedPath))
+                continue;
+
+            if (!IPlatformService.Instance.FileTryDelete(expandedPath))
+                Log.Warn(nameof(BasicPlatformSwitcher), $"Failed to delete AddNewFilesToClear file: {expandedPath}");
+        }
+    }
+
     async ValueTask<bool> ClearCurrentLoginUserCore(PlatformAccount platform)
     {
+        if (platform.CredentialSession != null)
+            return CredentialSessionHelper.TryApplySession(platform, targetSnapshot: null);
+
         // Foreach file/folder/reg in Platform.PathListToClear
 
-        foreach (var accFile in platform.ClearPaths!)
+        if (platform.ClearPaths != null)
         {
-            if (!await DeleteFileOrFolder(accFile, platform))
-                return false;
+            foreach (var accFile in platform.ClearPaths)
+            {
+                if (!await DeleteFileOrFolder(accFile, platform))
+                    return false;
+            }
         }
 
         var uniqueIdFile = IOPath.ExpandEnvironmentVariables(platform.UniqueIdPath, platform.FolderPath);
@@ -215,9 +308,9 @@ public sealed class BasicPlatformSwitcher : IPlatformSwitcher
         // The "file" is a JSON value
         if (accFile.StartsWith("JSON"))
         {
-            if (accFile.StartsWith("JSON_SELECT"))
+            if (accFile.StartsWith("JSON_SELECT") || accFile.StartsWith("JSON_EMPTY_VALUE"))
             {
-                var path = IOPath.ExpandEnvironmentVariables(accFile.Split("::")[1]);
+                var path = IOPath.ExpandEnvironmentVariables(accFile.Split("::")[1], platform.FolderPath);
                 var selector = accFile.Split("::")[2];
                 JTokenHelper.ReplaceVarInJsonFile(path, selector, "");
                 return true;
@@ -439,11 +532,17 @@ public sealed class BasicPlatformSwitcher : IPlatformSwitcher
         if (string.IsNullOrEmpty(platform.UniqueIdPath))
             return false;
 
-        if (platform.IsExitBeforeInteract)
+        if (platform.IsExitBeforeInteract || platform.IsExitBeforeSave)
         {
             var killResult = await KillPlatformProcess(platform);
             if (!killResult)
                 return false;
+        }
+
+        if (!ValidateRequiredLoginFiles(platform, out var missingRequiredFile))
+        {
+            Toast.Show(ToastIcon.Error, AppResources.Error_CannotFindAccountFile_.Format(missingRequiredFile));
+            return false;
         }
 
         var localCachePath = Path.Combine(platform.PlatformLoginCache, name);
@@ -484,10 +583,25 @@ public sealed class BasicPlatformSwitcher : IPlatformSwitcher
             return false;
         }
 
+        if (platform.CredentialSession != null)
+        {
+            if (!CredentialSessionHelper.TrySaveSession(platform, localCachePath, uniqueId))
+            {
+                Toast.Show(ToastIcon.Error, AppResources.Error_CannotFindAccountFile_.Format(platform.CredentialSession.SnapshotFile));
+                return false;
+            }
+
+            var credentialIds = JTokenHelper.ReadDict(platform.IdsJsonPath);
+            credentialIds[uniqueId] = name;
+            File.WriteAllText(platform.IdsJsonPath, SJsonSerializer.Serialize(credentialIds, GameAccountJsonContext.Default.AccountDictionary));
+            return true;
+        }
+
         // Handle special args in username
         //var hadSpecialProperties = ProcessSpecialAccName(specialString, accName, uniqueId);
 
-        var regJson = platform.UniqueIdPath.StartsWith("REG:") ? JTokenHelper.ReadDict(platform.RegJsonPath(name)) : new Dictionary<string, string>();
+        var hasRegistryLoginFiles = platform.LoginFiles.Keys.Any(static x => x.StartsWith("REG:", StringComparison.Ordinal));
+        var regJson = hasRegistryLoginFiles ? JTokenHelper.ReadDict(platform.RegJsonPath(name)) : new Dictionary<string, string>();
 
         foreach (var (accFile, savedFile) in platform.LoginFiles)
         {
@@ -577,11 +691,12 @@ public sealed class BasicPlatformSwitcher : IPlatformSwitcher
                     firstResult = false;
                 }
 
-                var originalValueString = (string)originalValue;
-                originalValueString = IOPath.CleanPathIlegalCharacter(firstResult ? originalValueString.Split(delimiter).First() : originalValueString.Split(delimiter).Last());
+                var originalValueString = (string?)originalValue ?? string.Empty;
+                var selectedPart = (firstResult ? originalValueString.Split(delimiter).First() : originalValueString.Split(delimiter).Last()).Trim();
+                originalValueString = IOPath.CleanPathIlegalCharacter(selectedPart) ?? string.Empty;
 
                 IOPath.DirCreateByNotExists(localCachePath);
-                JTokenHelper.SaveJsonFile(Path.Combine(localCachePath, savedFile), originalValueString);
+                JTokenHelper.SaveJsonFile(Path.Combine(localCachePath, savedFile), new JValue(originalValueString));
                 continue;
             }
 
@@ -608,13 +723,40 @@ public sealed class BasicPlatformSwitcher : IPlatformSwitcher
         return true;
     }
 
+    internal static bool ValidateRequiredLoginFiles(PlatformAccount platform, out string? missingPath)
+    {
+        missingPath = null;
+        if (!platform.RequiredLoginFiles.Any_Nullable())
+            return true;
+
+        foreach (var raw in platform.RequiredLoginFiles!)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                continue;
+
+            var expanded = IOPath.ExpandEnvironmentVariables(raw, platform.FolderPath);
+            if (!File.Exists(expanded) && !Directory.Exists(expanded))
+            {
+                missingPath = raw;
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public string? GetUniqueId(PlatformAccount platform)
     {
 #if WINDOWS
+        if (platform.UniqueIdType is UniqueIdType.DPAPI_JSON_SELECT)
+        {
+            return CredentialSessionHelper.ReadProtectedUniqueId(platform);
+        }
+
         if (platform.UniqueIdType is UniqueIdType.REGKEY &&
             !string.IsNullOrEmpty(platform.UniqueIdPath))
         {
-            var r = Registry2.ReadRegistryKey(platform.UniqueIdPath[4..]);
+            var r = Registry2.ReadRegistryKey(StripRegistryPrefix(platform.UniqueIdPath));
             if (r == null)
                 return null;
 
@@ -673,9 +815,10 @@ public sealed class BasicPlatformSwitcher : IPlatformSwitcher
             JTokenHelper.TryReadJsonFile(uniqueIdPath.Split("::")[0], ref js);
             searchFor = uniqueIdPath.Split("::")[1];
             var res = (string?)js?.SelectToken(searchFor);
-            if (res is null)
+            if (string.IsNullOrWhiteSpace(res))
                 return "";
-            uniqueId = IOPath.CleanPathIlegalCharacter(firstResult ? res.Split(delimiter).First() : res.Split(delimiter).Last());
+            var selected = (firstResult ? res.Split(delimiter).First() : res.Split(delimiter).Last()).Trim();
+            uniqueId = IOPath.CleanPathIlegalCharacter(selected) ?? "";
             return uniqueId;
         }
 

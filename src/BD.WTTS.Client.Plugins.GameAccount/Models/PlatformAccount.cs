@@ -1,4 +1,5 @@
 using Avalonia.Platform;
+using Avalonia.Threading;
 using BD.WTTS.Properties;
 using FluentAvalonia.Interop;
 using SkiaSharp;
@@ -94,29 +95,40 @@ public sealed partial class PlatformAccount
         {
             HasLoadedUsers = false;
             UsersLoadException = null;
-            IsLoading = true;
             var loadedSteamPath = IsSteamPlatform ? ExePath : null;
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                IsLoading = true;
+                Accounts.Clear();
+            });
             try
             {
-                Accounts.Clear();
                 var users = await platformSwitcher.GetUsers(this, () =>
                 {
-                    if (Accounts.Any_Nullable())
-                        foreach (var user in Accounts)
-                        {
-                            if (user is SteamAccount su)
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (Accounts.Any_Nullable())
+                            foreach (var user in Accounts)
                             {
-                                su.RaisePropertyChanged(nameof(su.ImagePath));
-                                su.RaisePropertyChanged(nameof(su.AvatarFramePath));
+                                if (user is SteamAccount su)
+                                {
+                                    su.RaisePropertyChanged(nameof(su.ImagePath));
+                                    su.RaisePropertyChanged(nameof(su.AvatarFramePath));
+                                }
                             }
-                        }
+                    });
                 });
 
                 if (!IsSteamPlatform || string.Equals(loadedSteamPath, ExePath, StringComparison.Ordinal))
                 {
-                    if (users.Any_Nullable())
-                        Accounts = new ObservableCollection<IAccount>(users.OrderByDescending(x => x.LastLoginTime));
-                    HasLoadedUsers = true;
+                    var ordered = users.Any_Nullable()
+                        ? new ObservableCollection<IAccount>(users.OrderByDescending(x => x.LastLoginTime))
+                        : new ObservableCollection<IAccount>();
+                    await Dispatcher.UIThread.InvokeAsync(() =>
+                    {
+                        Accounts = ordered;
+                        HasLoadedUsers = true;
+                    });
                 }
             }
             catch (Exception ex)
@@ -126,7 +138,7 @@ public sealed partial class PlatformAccount
             }
             finally
             {
-                IsLoading = false;
+                await Dispatcher.UIThread.InvokeAsync(() => IsLoading = false);
                 Volatile.Write(ref loadingUsers, 0);
                 if (IsSteamPlatform && !string.Equals(loadedSteamPath, ExePath, StringComparison.Ordinal))
                     LoadUsers();

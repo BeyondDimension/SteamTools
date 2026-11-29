@@ -6,6 +6,8 @@ namespace BD.WTTS.Models;
 // Commands and other read-only runtime state are not part of these JSON contracts.
 [JsonSourceGenerationOptions(IgnoreReadOnlyProperties = true)]
 [JsonSerializable(typeof(PlatformAccount[]))]
+[JsonSerializable(typeof(CredentialSessionSettings))]
+[JsonSerializable(typeof(CredentialSessionSnapshot))]
 [JsonSerializable(typeof(Dictionary<string, string>), TypeInfoPropertyName = "AccountDictionary")]
 internal sealed partial class GameAccountJsonContext : JsonSerializerContext
 {

@@ -34,6 +34,12 @@
 		<Compile Include="..\BD.WTTS.Client.Plugins.GameList\Saves\*.cs">
 			<LinkBase>Saves</LinkBase>
 		</Compile>
+		<Compile Include="..\BD.WTTS.Client.Plugins.GameList\UI\ViewModels\Pages\SteamAppEditApplyHelper.cs">
+			<LinkBase>UI\ViewModels\Pages</LinkBase>
+		</Compile>
+		<Compile Include="..\BD.WTTS.Client.Plugins.GameList\UI\ViewModels\Pages\EditAppDiffBuilder.cs;..\BD.WTTS.Client.Plugins.GameList\UI\ViewModels\Pages\EditAppTreeItemViewModel.cs">
+			<LinkBase>UI\ViewModels\Pages</LinkBase>
+		</Compile>
 		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services\Certificate\CertificateFailureDiagnostics.cs" />
 		<Compile Condition="'$(Configuration)'!='Debug'" Include="..\Utils.cs" />
 		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services.Implementation\Net\DnsDohAnalysisService.cs">

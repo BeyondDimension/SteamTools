@@ -213,8 +213,8 @@ public sealed partial class GameListPageViewModel : TabItemViewModel
         try
         {
             if (await IWindowManager.Instance.ShowTaskDialogAsync(vm, Strings.GameList_EditAppInfo,
-                pageContent: new EditAppInfoPage(), okButtonText: Strings.L10nGames_SaveLocalEdit,
-                isCancelButton: true, cancelCloseAction: () => vm.IsChangingImage, disableScroll: true))
+                pageContent: new EditAppInfoPage(), okButtonText: Strings.Save,
+                isCancelButton: true, cancelCloseAction: () => vm.IsChangingImage, disableScroll: true, wide: true))
                 await vm.SaveEditAppInfoAsync();
         }
         finally

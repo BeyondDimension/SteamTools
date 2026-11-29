@@ -46,8 +46,6 @@ public static class RegexHelper
         }
 #endif
 
-        var platformService = IPlatformService.Instance;
-
         // Handle wildcards
         if (accFile.Contains('*'))
         {
@@ -57,16 +55,20 @@ public static class RegexHelper
             // Handle "...\\*" folder.
             // as well as "...\\*.log" or "...\\file_*", etc.
             // This is NOT recursive - Specify folders manually in JSON
-            return Directory.Exists(folder) ? platformService.RegexSearchFolder(folder, regex, file) : "";
+            return Directory.Exists(folder) ? IPlatformService.Instance.RegexSearchFolder(folder, regex, file) : "";
         }
 
         var fullPath = IOPath.ExpandEnvironmentVariables(accFile);
         // Is folder? Search folder.
         if (Directory.Exists(fullPath))
-            return platformService.RegexSearchFolder(fullPath, regex);
+            return IPlatformService.Instance.RegexSearchFolder(fullPath, regex);
 
         // Is file? Search file
-        var m = Regex.Match(File.ReadAllText(fullPath!), regex);
-        return m.Success ? m.Value : "";
+        using var fs = new FileStream(fullPath!, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var sr = new StreamReader(fs);
+        var m = Regex.Match(sr.ReadToEnd(), regex);
+        if (!m.Success)
+            return "";
+        return (m.Groups.Count > 1 ? m.Groups[1].Value : m.Value).Trim();
     }
 }

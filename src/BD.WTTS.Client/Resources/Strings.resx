@@ -4096,13 +4096,73 @@
     <value>通用游戏工具</value>
   </data>
 	<data name="L10nGames_SaveEditNotice" xml:space="preserve">
-    <value>游戏信息已保存在本地。请完全退出 Steam，然后在编辑列表中选择“应用到 Steam”。</value>
+    <value>游戏信息已保存，请前往「编辑」页点击「保存并应用」以写入 Steam 生效。</value>
+  </data>
+	<data name="L10nGames_SaveImagesNotice" xml:space="preserve"><value>自定义图片已保存，重启 Steam 后生效。</value></data>
+	<data name="L10nGames_SteamGridDB" xml:space="preserve"><value>SteamGridDB</value></data>
+	<data name="L10nGames_ArtworkHeaderResolution" xml:space="preserve"><value>460 × 215 像素</value></data>
+	<data name="L10nGames_ArtworkHeroResolution" xml:space="preserve"><value>1920 × 620 像素</value></data>
+	<data name="L10nGames_ArtworkGridResolution" xml:space="preserve"><value>600 × 900 像素</value></data>
+	<data name="L10nGames_ArtworkLogoResolution" xml:space="preserve"><value>120 × 120 像素</value></data>
+	<data name="L10nGames_EditAppId" xml:space="preserve"><value>应用 ID</value></data>
+	<data name="L10nGames_EditCloudRoot" xml:space="preserve"><value>根目录</value></data>
+	<data name="L10nGames_EditCloudPath" xml:space="preserve"><value>路径</value></data>
+	<data name="L10nGames_EditCloudPattern" xml:space="preserve"><value>文件匹配模式</value></data>
+	<data name="L10nGames_EditMore" xml:space="preserve"><value>更多操作</value></data>
+	<data name="L10nGames_EditSearch" xml:space="preserve"><value>搜索游戏名称、App ID 或修改字段…</value></data>
+	<data name="L10nGames_EditFilterAll" xml:space="preserve"><value>全部已修改</value></data>
+	<data name="L10nGames_EditFilterBasic" xml:space="preserve"><value>包含基本信息修改</value></data>
+	<data name="L10nGames_EditFilterLaunch" xml:space="preserve"><value>包含启动项修改</value></data>
+	<data name="L10nGames_EditSortCount" xml:space="preserve"><value>按修改项数量 ↓</value></data>
+	<data name="L10nGames_EditSortName" xml:space="preserve"><value>按名称 A-Z</value></data>
+	<data name="L10nGames_EditSortAppId" xml:space="preserve"><value>按 App ID</value></data>
+	<data name="L10nGames_EditViewActions" xml:space="preserve"><value>查看操作</value></data>
+	<data name="L10nGames_EditExportBackup" xml:space="preserve"><value>导出备份</value></data>
+	<data name="L10nGames_EditImportBackup" xml:space="preserve"><value>导入备份</value></data>
+	<data name="L10nGames_EditGamesSummary" xml:space="preserve"><value>共 {0} 款已修改游戏</value></data>
+	<data name="L10nGames_EditFilteredGamesSummary" xml:space="preserve"><value>共 {0} 款已修改游戏 · 显示 {1} 款</value></data>
+	<data name="L10nGames_EditChangesSummary" xml:space="preserve"><value>共 {0} 处修改 · 基本信息 {1} 处 · 启动项 {2} 处</value></data>
+	<data name="L10nGames_EditCountBadge" xml:space="preserve"><value>已修改 {0} 项</value></data>
+	<data name="L10nGames_EditBranchCount" xml:space="preserve"><value>{0} 项</value></data>
+	<data name="L10nGames_EditMetadata" xml:space="preserve"><value>AppID {0} · 修改：{1}</value></data>
+	<data name="L10nGames_EditFieldSeparator" xml:space="preserve"><value>、</value></data>
+	<data name="L10nGames_EditBasicBranch" xml:space="preserve"><value>基本信息修改</value></data>
+	<data name="L10nGames_EditLaunchBranch" xml:space="preserve"><value>启动项修改</value></data>
+	<data name="L10nGames_EditLaunchSummary" xml:space="preserve"><value>启动项 ({0})</value></data>
+	<data name="L10nGames_EditLaunchAdded" xml:space="preserve"><value>新增</value></data>
+	<data name="L10nGames_EditLaunchModified" xml:space="preserve"><value>已修改</value></data>
+	<data name="L10nGames_EditLaunchRemoved" xml:space="preserve"><value>已移除</value></data>
+	<data name="L10nGames_EditLaunchUnchanged" xml:space="preserve"><value>未变</value></data>
+	<data name="L10nGames_EditLaunchBefore" xml:space="preserve"><value>原启动项 #{0}</value></data>
+	<data name="L10nGames_EditLaunchAfter" xml:space="preserve"><value>修改后启动项 #{0}</value></data>
+	<data name="L10nGames_EditLaunchCommand" xml:space="preserve"><value>名称：{0}&#10;可执行文件：{1}&#10;参数：{2}&#10;工作目录：{3}&#10;平台：{4}</value></data>
+	<data name="L10nGames_EditEmptyValue" xml:space="preserve"><value>(空)</value></data>
+	<data name="L10nGames_EditEmpty" xml:space="preserve"><value>还没有已修改的游戏。</value></data>
+	<data name="L10nGames_EditNoMatches" xml:space="preserve"><value>没有符合当前搜索或筛选条件的游戏。</value></data>
+	<data name="L10nGames_EditUndo" xml:space="preserve"><value>撤销</value></data>
+	<data name="L10nGames_EditUndoTitle" xml:space="preserve"><value>撤销游戏修改</value></data>
+	<data name="L10nGames_EditUndoConfirm" xml:space="preserve"><value>要撤销「{0}」的本地游戏信息修改吗？</value></data>
+	<data name="L10nGames_EditUndoFailed" xml:space="preserve"><value>撤销本地游戏信息修改失败。</value></data>
+	<data name="L10nGames_SaveAndApply" xml:space="preserve">
+    <value>保存并应用</value>
+  </data>
+	<data name="L10nGames_ApplyRestartSteamConfirm" xml:space="preserve">
+    <value>应用已修改的游戏信息到 Steam 需要关闭并重新启动 Steam。点击“确定”将自动关闭 Steam、写入修改并重新启动 Steam。</value>
+  </data>
+	<data name="L10nGames_SaveToSteamRestarting" xml:space="preserve">
+    <value>更改已应用到 Steam，正在重新启动 Steam。</value>
+  </data>
+	<data name="L10nGames_CloseSteamFailed" xml:space="preserve">
+    <value>未能自动关闭 Steam，请先手动完全退出 Steam 后再试。</value>
+  </data>
+	<data name="L10nGames_ApplyToSteamTip" xml:space="preserve">
+    <value>将已修改的游戏信息写入 Steam（若 Steam 正在运行将提示自动关闭并重启）</value>
   </data>
 	<data name="L10nGames_SaveLocalEdit" xml:space="preserve">
     <value>保存到本地</value>
   </data>
 	<data name="L10nGames_ExitSteamBeforeApply" xml:space="preserve">
-    <value>请完全退出 Steam，然后点击“应用到 Steam”。</value>
+    <value>请完全退出 Steam，然后点击「保存并应用」。</value>
   </data>
 	<data name="L10nGames_ImageDownloadWait" xml:space="preserve">
     <value>图片下载需要一些时间，请稍后</value>
@@ -4145,7 +4205,7 @@
     <value>Steam 游戏修改</value>
   </data>
 	<data name="L10nGames_EditDescription" xml:space="preserve">
-    <value>游戏信息和启动项的更改会保存在本地。完全退出 Steam 后，可手动应用这些更改。自定义封面单独保存。</value>
+    <value>游戏信息和启动项的更改会保存在本地。点击「保存并应用」将这些更改写入 Steam。若 Steam 正在运行，系统会询问是否关闭并重启。自定义封面单独保存。</value>
   </data>
 	<data name="L10nGames_IdleTitle" xml:space="preserve">
     <value>Steam 挂时长</value>

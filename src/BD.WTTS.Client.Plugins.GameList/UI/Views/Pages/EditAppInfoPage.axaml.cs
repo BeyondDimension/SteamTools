@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using ReactiveUI.Avalonia.Reactive;
 using BD.SteamClient.Enums.SteamGridDB;
 using BD.SteamClient.Models.SteamGridDB;
+using FluentAvalonia.UI.Controls;
 
 namespace BD.WTTS.UI.Views.Pages;
 
@@ -16,7 +17,7 @@ public partial class EditAppInfoPage : ReactiveUserControl<EditAppInfoPageViewMo
 
     protected override Avalonia.Size MeasureOverride(Avalonia.Size availableSize)
     {
-        var size = new Avalonia.Size(Math.Min(560, availableSize.Width), Math.Min(520, availableSize.Height));
+        var size = new Avalonia.Size(Math.Min(760, availableSize.Width), Math.Min(520, availableSize.Height));
         base.MeasureOverride(size);
         return size;
     }
@@ -32,6 +33,17 @@ public partial class EditAppInfoPage : ReactiveUserControl<EditAppInfoPageViewMo
         if (ViewModel != null)
         {
             gridItemType = (SteamGridItemType?)(sender as Control)?.Tag ?? SteamGridItemType.Grid;
+            if (SteamGridRepeater.Layout is FAUniformGridLayout layout)
+            {
+                (layout.MinItemWidth, layout.MinItemHeight) = gridItemType switch
+                {
+                    SteamGridItemType.Header => (210, 145),
+                    SteamGridItemType.Hero => (250, 125),
+                    SteamGridItemType.Logo => (145, 165),
+                    _ => (145, 250),
+                };
+            }
+
             ViewModel.RefreshSteamGridItemList(gridItemType);
             SteamGridDBContent.IsVisible = true;
             MediaContent.IsVisible = false;

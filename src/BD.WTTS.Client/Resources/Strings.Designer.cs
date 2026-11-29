@@ -8857,6 +8857,24 @@ namespace BD.WTTS.Client.Resources {
         }
         
         /// <summary>
+        ///     Looks up a localized string similar to 应用已修改的游戏信息到 Steam 需要关闭并重新启动 Steam。点击“确定”将自动关闭 Steam、写入修改并重新启动 Steam。.
+        /// </summary>
+        public static string L10nGames_ApplyRestartSteamConfirm {
+            get {
+                return ResourceManager.GetString("L10nGames_ApplyRestartSteamConfirm", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Looks up a localized string similar to 将已修改的游戏信息写入 Steam（若 Steam 正在运行将提示自动关闭并重启）.
+        /// </summary>
+        public static string L10nGames_ApplyToSteamTip {
+            get {
+                return ResourceManager.GetString("L10nGames_ApplyToSteamTip", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///     Looks up a localized string similar to 离开.
         /// </summary>
         public static string L10nGames_Away {
@@ -8901,6 +8919,15 @@ namespace BD.WTTS.Client.Resources {
             }
         }
         
+        /// <summary>
+        ///     Looks up a localized string similar to 未能自动关闭 Steam，请先手动完全退出 Steam 后再试。.
+        /// </summary>
+        public static string L10nGames_CloseSteamFailed {
+            get {
+                return ResourceManager.GetString("L10nGames_CloseSteamFailed", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///     Looks up a localized string similar to 社区 URL.
         /// </summary>
@@ -8992,7 +9019,7 @@ namespace BD.WTTS.Client.Resources {
         }
         
         /// <summary>
-        ///     Looks up a localized string similar to 游戏信息和启动项的更改会保存在本地。完全退出 Steam 后，可手动应用这些更改。自定义封面单独保存。.
+        ///     Looks up a localized string similar to 游戏信息和启动项的更改会保存在本地。点击「保存并应用」将这些更改写入 Steam。若 Steam 正在运行，系统会询问是否关闭并重启。自定义封面单独保存。.
         /// </summary>
         public static string L10nGames_EditDescription {
             get {
@@ -9019,7 +9046,7 @@ namespace BD.WTTS.Client.Resources {
         }
         
         /// <summary>
-        ///     Looks up a localized string similar to 请完全退出 Steam，然后点击“应用到 Steam”。.
+        ///     Looks up a localized string similar to 请完全退出 Steam，然后点击「保存并应用」。.
         /// </summary>
         public static string L10nGames_ExitSteamBeforeApply {
             get {
@@ -9337,7 +9364,16 @@ namespace BD.WTTS.Client.Resources {
         }
         
         /// <summary>
-        ///     Looks up a localized string similar to 游戏信息已保存在本地。请完全退出 Steam，然后在编辑列表中选择“应用到 Steam”。.
+        ///     Looks up a localized string similar to 保存并应用.
+        /// </summary>
+        public static string L10nGames_SaveAndApply {
+            get {
+                return ResourceManager.GetString("L10nGames_SaveAndApply", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///     Looks up a localized string similar to 游戏信息已保存，请前往「编辑」页点击「保存并应用」以写入 Steam 生效。.
         /// </summary>
         public static string L10nGames_SaveEditNotice {
             get {
@@ -9354,6 +9390,15 @@ namespace BD.WTTS.Client.Resources {
             }
         }
         
+        /// <summary>
+        ///     Looks up a localized string similar to 更改已应用到 Steam，正在重新启动 Steam。.
+        /// </summary>
+        public static string L10nGames_SaveToSteamRestarting {
+            get {
+                return ResourceManager.GetString("L10nGames_SaveToSteamRestarting", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///     Looks up a localized string similar to 显示用户名.
         /// </summary>
@@ -15461,5 +15506,50 @@ namespace BD.WTTS.Client.Resources {
         public static string Script_Store_Filter_Installed => ResourceManager.GetString(nameof(Script_Store_Filter_Installed), resourceCulture);
         public static string Script_Store_CountFormat => ResourceManager.GetString(nameof(Script_Store_CountFormat), resourceCulture);
         public static string Script_Store_LoadFailed => ResourceManager.GetString(nameof(Script_Store_LoadFailed), resourceCulture);
+        public static string L10nGames_SaveImagesNotice => ResourceManager.GetString(nameof(L10nGames_SaveImagesNotice), resourceCulture);
+        public static string L10nGames_SteamGridDB => ResourceManager.GetString(nameof(L10nGames_SteamGridDB), resourceCulture);
+        public static string L10nGames_ArtworkHeaderResolution => ResourceManager.GetString(nameof(L10nGames_ArtworkHeaderResolution), resourceCulture);
+        public static string L10nGames_ArtworkHeroResolution => ResourceManager.GetString(nameof(L10nGames_ArtworkHeroResolution), resourceCulture);
+        public static string L10nGames_ArtworkGridResolution => ResourceManager.GetString(nameof(L10nGames_ArtworkGridResolution), resourceCulture);
+        public static string L10nGames_ArtworkLogoResolution => ResourceManager.GetString(nameof(L10nGames_ArtworkLogoResolution), resourceCulture);
+        public static string L10nGames_EditAppId => ResourceManager.GetString(nameof(L10nGames_EditAppId), resourceCulture);
+        public static string L10nGames_EditCloudRoot => ResourceManager.GetString(nameof(L10nGames_EditCloudRoot), resourceCulture);
+        public static string L10nGames_EditCloudPath => ResourceManager.GetString(nameof(L10nGames_EditCloudPath), resourceCulture);
+        public static string L10nGames_EditCloudPattern => ResourceManager.GetString(nameof(L10nGames_EditCloudPattern), resourceCulture);
+        public static string L10nGames_EditMore => ResourceManager.GetString(nameof(L10nGames_EditMore), resourceCulture);
+        public static string L10nGames_EditSearch => ResourceManager.GetString(nameof(L10nGames_EditSearch), resourceCulture);
+        public static string L10nGames_EditFilterAll => ResourceManager.GetString(nameof(L10nGames_EditFilterAll), resourceCulture);
+        public static string L10nGames_EditFilterBasic => ResourceManager.GetString(nameof(L10nGames_EditFilterBasic), resourceCulture);
+        public static string L10nGames_EditFilterLaunch => ResourceManager.GetString(nameof(L10nGames_EditFilterLaunch), resourceCulture);
+        public static string L10nGames_EditSortCount => ResourceManager.GetString(nameof(L10nGames_EditSortCount), resourceCulture);
+        public static string L10nGames_EditSortName => ResourceManager.GetString(nameof(L10nGames_EditSortName), resourceCulture);
+        public static string L10nGames_EditSortAppId => ResourceManager.GetString(nameof(L10nGames_EditSortAppId), resourceCulture);
+        public static string L10nGames_EditViewActions => ResourceManager.GetString(nameof(L10nGames_EditViewActions), resourceCulture);
+        public static string L10nGames_EditExportBackup => ResourceManager.GetString(nameof(L10nGames_EditExportBackup), resourceCulture);
+        public static string L10nGames_EditImportBackup => ResourceManager.GetString(nameof(L10nGames_EditImportBackup), resourceCulture);
+        public static string L10nGames_EditGamesSummary => ResourceManager.GetString(nameof(L10nGames_EditGamesSummary), resourceCulture);
+        public static string L10nGames_EditFilteredGamesSummary => ResourceManager.GetString(nameof(L10nGames_EditFilteredGamesSummary), resourceCulture);
+        public static string L10nGames_EditChangesSummary => ResourceManager.GetString(nameof(L10nGames_EditChangesSummary), resourceCulture);
+        public static string L10nGames_EditCountBadge => ResourceManager.GetString(nameof(L10nGames_EditCountBadge), resourceCulture);
+        public static string L10nGames_EditBranchCount => ResourceManager.GetString(nameof(L10nGames_EditBranchCount), resourceCulture);
+        public static string L10nGames_EditMetadata => ResourceManager.GetString(nameof(L10nGames_EditMetadata), resourceCulture);
+        public static string L10nGames_EditFieldSeparator => ResourceManager.GetString(nameof(L10nGames_EditFieldSeparator), resourceCulture);
+        public static string L10nGames_EditBasicBranch => ResourceManager.GetString(nameof(L10nGames_EditBasicBranch), resourceCulture);
+        public static string L10nGames_EditLaunchBranch => ResourceManager.GetString(nameof(L10nGames_EditLaunchBranch), resourceCulture);
+        public static string L10nGames_EditLaunchSummary => ResourceManager.GetString(nameof(L10nGames_EditLaunchSummary), resourceCulture);
+        public static string L10nGames_EditLaunchAdded => ResourceManager.GetString(nameof(L10nGames_EditLaunchAdded), resourceCulture);
+        public static string L10nGames_EditLaunchModified => ResourceManager.GetString(nameof(L10nGames_EditLaunchModified), resourceCulture);
+        public static string L10nGames_EditLaunchRemoved => ResourceManager.GetString(nameof(L10nGames_EditLaunchRemoved), resourceCulture);
+        public static string L10nGames_EditLaunchUnchanged => ResourceManager.GetString(nameof(L10nGames_EditLaunchUnchanged), resourceCulture);
+        public static string L10nGames_EditLaunchBefore => ResourceManager.GetString(nameof(L10nGames_EditLaunchBefore), resourceCulture);
+        public static string L10nGames_EditLaunchAfter => ResourceManager.GetString(nameof(L10nGames_EditLaunchAfter), resourceCulture);
+        public static string L10nGames_EditLaunchCommand => ResourceManager.GetString(nameof(L10nGames_EditLaunchCommand), resourceCulture);
+        public static string L10nGames_EditEmptyValue => ResourceManager.GetString(nameof(L10nGames_EditEmptyValue), resourceCulture);
+        public static string L10nGames_EditEmpty => ResourceManager.GetString(nameof(L10nGames_EditEmpty), resourceCulture);
+        public static string L10nGames_EditNoMatches => ResourceManager.GetString(nameof(L10nGames_EditNoMatches), resourceCulture);
+        public static string L10nGames_EditUndo => ResourceManager.GetString(nameof(L10nGames_EditUndo), resourceCulture);
+        public static string L10nGames_EditUndoTitle => ResourceManager.GetString(nameof(L10nGames_EditUndoTitle), resourceCulture);
+        public static string L10nGames_EditUndoConfirm => ResourceManager.GetString(nameof(L10nGames_EditUndoConfirm), resourceCulture);
+        public static string L10nGames_EditUndoFailed => ResourceManager.GetString(nameof(L10nGames_EditUndoFailed), resourceCulture);
     }
 }

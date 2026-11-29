@@ -9,69 +9,126 @@ public sealed partial class EditAppsPageViewModel : ViewModelBase
 {
     public static string DisplayName => Strings.GameList_EditedAppsSaveManger;
 
-    readonly ReadOnlyObservableCollection<SteamApp> _SteamEditedApps;
+    readonly Dictionary<uint, EditAppTreeItemViewModel> editedGames = [];
 
-    public ReadOnlyObservableCollection<SteamApp> SteamEditedApps => _SteamEditedApps;
+    public IReadOnlyList<EditAppTreeItemViewModel> FilteredGames { get; private set; } = [];
+    public int TotalEditedGamesCount => editedGames.Count;
+    public int TotalChangeCount => BasicChangeCount + LaunchChangeCount;
+    public int BasicChangeCount { get; private set; }
+    public int LaunchChangeCount { get; private set; }
+    public bool HasEditedApps => TotalEditedGamesCount > 0;
+    public bool HasVisibleGames => FilteredGames.Count > 0;
+    public bool CanApply => HasEditedApps && !IsApplying;
+    public string GameCountSummary => FilterIndex > 0 || !string.IsNullOrWhiteSpace(SearchText)
+        ? string.Format(Strings.L10nGames_EditFilteredGamesSummary, TotalEditedGamesCount, FilteredGames.Count)
+        : string.Format(Strings.L10nGames_EditGamesSummary, TotalEditedGamesCount);
+    public string ChangeCountSummary => string.Format(Strings.L10nGames_EditChangesSummary,
+        TotalChangeCount, BasicChangeCount, LaunchChangeCount);
+    public string EmptyMessage => HasEditedApps ? Strings.L10nGames_EditNoMatches : Strings.L10nGames_EditEmpty;
 
-    public bool IsSteamEditedAppsEmpty => !SteamEditedApps.Any_Nullable();
+    public string[] Filters { get; } =
+        [Strings.L10nGames_EditFilterAll, Strings.L10nGames_EditFilterBasic, Strings.L10nGames_EditFilterLaunch];
+    public string[] SortOptions { get; } =
+        [Strings.L10nGames_EditSortCount, Strings.L10nGames_EditSortName, Strings.L10nGames_EditSortAppId];
 
-    [Reactive]
-    public partial bool IsExportingBackup { get; set; }
+    [Reactive] public partial string? SearchText { get; set; }
+    [Reactive] public partial int FilterIndex { get; set; }
+    [Reactive] public partial int SortIndex { get; set; }
+    [Reactive] public partial bool IsExportingBackup { get; private set; }
+    [Reactive] public partial bool IsApplying { get; private set; }
 
-    public ICommand EditAppInfoClickCommand { get; }
     public ICommand ApplyToSteamCommand { get; }
     public ICommand RefreshCommand { get; }
     public ICommand ExportCommand { get; }
     public ICommand ImportCommand { get; }
+    public ICommand ExpandAllCommand { get; }
+    public ICommand CollapseAllCommand { get; }
 
     public EditAppsPageViewModel()
     {
-        SteamConnectService.Current.SteamApps
-          .Connect()
-          .Filter(x => x.IsEdited)
-          .ObserveOn(RxSchedulers.MainThreadScheduler)
-          .Sort(SortExpressionComparer<SteamApp>.Ascending(x => x.AppId))
-          .Bind(out _SteamEditedApps)
-          .Subscribe(_ => this.RaisePropertyChanged(nameof(IsSteamEditedAppsEmpty)));
-
-        EditAppInfoClickCommand = ReactiveCommand.Create<SteamApp>(GameListPageViewModel.EditAppInfoClick);
-        ApplyToSteamCommand = ReactiveCommand.CreateFromTask(SaveSteamEditedApps);
-        RefreshCommand = ReactiveCommand.Create(LoadSteamEditedApps);
+        ApplyToSteamCommand = ReactiveCommand.CreateFromTask(SaveSteamEditedApps,
+            this.WhenAnyValue(vm => vm.CanApply));
+        RefreshCommand = ReactiveCommand.CreateFromTask(SteamConnectService.Current.RefreshGamesListAsync);
         ExportCommand = ReactiveCommand.CreateFromTask(ExportSteamEditedAppsBackup);
         ImportCommand = ReactiveCommand.CreateFromTask(ImportSteamEditedAppsBackup);
+        ExpandAllCommand = ReactiveCommand.Create(() => SetAllExpanded(true));
+        CollapseAllCommand = ReactiveCommand.Create(() => SetAllExpanded(false));
 
-        LoadSteamEditedApps();
+        this.WhenAnyValue(vm => vm.SearchText, vm => vm.FilterIndex, vm => vm.SortIndex)
+            .Skip(1)
+            .Subscribe(_ => UpdateVisibleGames())
+            .AddTo(this);
+        this.WhenAnyValue(vm => vm.IsApplying).Skip(1)
+            .Subscribe(_ => this.RaisePropertyChanged(nameof(CanApply)))
+            .AddTo(this);
+
+        SteamConnectService.Current.SteamApps.Connect()
+            .Filter(app => app.IsEdited)
+            .ObserveOn(RxSchedulers.MainThreadScheduler)
+            .Subscribe(UpdateEditedGames)
+            .AddTo(this);
     }
 
-    public void LoadSteamEditedApps()
+    void UpdateEditedGames(IChangeSet<SteamApp, uint> changes)
     {
-        SteamConnectService.Current.SteamApps.Refresh();
-    }
-
-    public async Task SaveSteamEditedApps()
-    {
-        var steam = ISteamService.Instance;
-        try
+        foreach (var change in changes)
         {
-            if (steam.IsRunningSteamProcess)
+            if (change.Reason == ChangeReason.Remove)
             {
-                Toast.Show(ToastIcon.Warning, Strings.L10nGames_ExitSteamBeforeApply);
-                return;
+                editedGames.Remove(change.Key);
+                continue;
             }
 
-            if (await steam.SaveAppInfosToSteam())
-                Toast.Show(ToastIcon.Success, Strings.SaveEditedAppInfo_SaveToSteamSuccess);
-            else if (steam.IsRunningSteamProcess)
-                Toast.Show(ToastIcon.Warning, Strings.L10nGames_ExitSteamBeforeApply);
-            else
-                Toast.Show(ToastIcon.Error, Strings.SaveEditedAppInfo_SaveToSteamFailed);
+            var expanded = editedGames.TryGetValue(change.Key, out var previous) && previous.IsExpanded;
+            editedGames[change.Key] = new(change.Current, EditAppDiffBuilder.Build(change.Current), expanded);
         }
-        catch (Exception ex)
+
+        BasicChangeCount = editedGames.Values.Sum(game => game.BasicChangeCount);
+        LaunchChangeCount = editedGames.Values.Sum(game => game.LaunchChangeCount);
+        this.RaisePropertyChanged(nameof(TotalEditedGamesCount));
+        this.RaisePropertyChanged(nameof(BasicChangeCount));
+        this.RaisePropertyChanged(nameof(LaunchChangeCount));
+        this.RaisePropertyChanged(nameof(TotalChangeCount));
+        this.RaisePropertyChanged(nameof(ChangeCountSummary));
+        this.RaisePropertyChanged(nameof(HasEditedApps));
+        this.RaisePropertyChanged(nameof(CanApply));
+        this.RaisePropertyChanged(nameof(EmptyMessage));
+        UpdateVisibleGames();
+    }
+
+    void UpdateVisibleGames()
+    {
+        FilteredGames = EditAppListQuery.SelectVisible(editedGames.Values, SearchText,
+            (EditAppFilter)FilterIndex, (EditAppSort)SortIndex);
+        this.RaisePropertyChanged(nameof(FilteredGames));
+        this.RaisePropertyChanged(nameof(HasVisibleGames));
+        this.RaisePropertyChanged(nameof(GameCountSummary));
+    }
+
+    void SetAllExpanded(bool expanded)
+    {
+        foreach (var game in FilteredGames)
+            game.IsExpanded = expanded;
+    }
+
+    async Task SaveSteamEditedApps()
+    {
+        if (!CanApply)
+            return;
+
+        IsApplying = true;
+        try
         {
-            Log.Error(nameof(EditAppsPageViewModel), ex, "Unable to apply game edits to Steam.");
-            Toast.Show(ToastIcon.Error, Strings.SaveEditedAppInfo_SaveToSteamFailed);
+            await SteamAppEditApplyHelper.Shared.ApplyAppInfoEditsAsync();
+        }
+        finally
+        {
+            IsApplying = false;
         }
     }
+
+    internal Task UndoEditAsync(SteamApp app) =>
+        SteamConnectService.Current.SaveGameAppEditAsync(app, new SteamAppEdit());
 
     public async Task ExportSteamEditedAppsBackup()
     {
@@ -141,7 +198,6 @@ public sealed partial class EditAppsPageViewModel : ViewModelBase
                 return;
             }
 
-            this.RaisePropertyChanged(nameof(IsSteamEditedAppsEmpty));
             Toast.Show(ToastIcon.Success, string.Format(Strings.L10nGames_ImportSuccess, applyCount));
         }
         catch

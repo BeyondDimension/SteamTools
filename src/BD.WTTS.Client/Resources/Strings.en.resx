@@ -6309,13 +6309,73 @@ Click OK to open Windows Services. Set this service to Manual and start it, then
     <value>General game tools</value>
   </data>
   <data name="L10nGames_SaveEditNotice" xml:space="preserve">
-    <value>Game details saved locally. Fully exit Steam, then choose Apply to Steam in the edit list.</value>
+    <value>Game details saved. Open the Edit tab and click Save &amp; Apply to apply changes to Steam.</value>
+  </data>
+  <data name="L10nGames_SaveImagesNotice" xml:space="preserve"><value>Custom artwork saved. Restart Steam for changes to take effect.</value></data>
+  <data name="L10nGames_SteamGridDB" xml:space="preserve"><value>SteamGridDB</value></data>
+  <data name="L10nGames_ArtworkHeaderResolution" xml:space="preserve"><value>460 × 215 px</value></data>
+  <data name="L10nGames_ArtworkHeroResolution" xml:space="preserve"><value>1920 × 620 px</value></data>
+  <data name="L10nGames_ArtworkGridResolution" xml:space="preserve"><value>600 × 900 px</value></data>
+  <data name="L10nGames_ArtworkLogoResolution" xml:space="preserve"><value>120 × 120 px</value></data>
+  <data name="L10nGames_EditAppId" xml:space="preserve"><value>App ID</value></data>
+  <data name="L10nGames_EditCloudRoot" xml:space="preserve"><value>Root</value></data>
+  <data name="L10nGames_EditCloudPath" xml:space="preserve"><value>Path</value></data>
+  <data name="L10nGames_EditCloudPattern" xml:space="preserve"><value>Pattern</value></data>
+  <data name="L10nGames_EditMore" xml:space="preserve"><value>More actions</value></data>
+  <data name="L10nGames_EditSearch" xml:space="preserve"><value>Search by game name, App ID, or changed field…</value></data>
+  <data name="L10nGames_EditFilterAll" xml:space="preserve"><value>All edited games</value></data>
+  <data name="L10nGames_EditFilterBasic" xml:space="preserve"><value>With basic info changes</value></data>
+  <data name="L10nGames_EditFilterLaunch" xml:space="preserve"><value>With launch option changes</value></data>
+  <data name="L10nGames_EditSortCount" xml:space="preserve"><value>Change count ↓</value></data>
+  <data name="L10nGames_EditSortName" xml:space="preserve"><value>Game name A–Z</value></data>
+  <data name="L10nGames_EditSortAppId" xml:space="preserve"><value>App ID</value></data>
+  <data name="L10nGames_EditViewActions" xml:space="preserve"><value>View actions</value></data>
+  <data name="L10nGames_EditExportBackup" xml:space="preserve"><value>Export backup</value></data>
+  <data name="L10nGames_EditImportBackup" xml:space="preserve"><value>Import backup</value></data>
+  <data name="L10nGames_EditGamesSummary" xml:space="preserve"><value>Edited games: {0}</value></data>
+  <data name="L10nGames_EditFilteredGamesSummary" xml:space="preserve"><value>Edited games: {0} · Showing {1}</value></data>
+  <data name="L10nGames_EditChangesSummary" xml:space="preserve"><value>{0} changes · {1} basic info · {2} launch options</value></data>
+  <data name="L10nGames_EditCountBadge" xml:space="preserve"><value>{0} changes</value></data>
+  <data name="L10nGames_EditBranchCount" xml:space="preserve"><value>{0} items</value></data>
+  <data name="L10nGames_EditMetadata" xml:space="preserve"><value>App ID {0} · Changed: {1}</value></data>
+  <data name="L10nGames_EditFieldSeparator" xml:space="preserve"><value>, </value></data>
+  <data name="L10nGames_EditBasicBranch" xml:space="preserve"><value>Basic info changes</value></data>
+  <data name="L10nGames_EditLaunchBranch" xml:space="preserve"><value>Launch option changes</value></data>
+  <data name="L10nGames_EditLaunchSummary" xml:space="preserve"><value>Launch options ({0})</value></data>
+  <data name="L10nGames_EditLaunchAdded" xml:space="preserve"><value>Added</value></data>
+  <data name="L10nGames_EditLaunchModified" xml:space="preserve"><value>Modified</value></data>
+  <data name="L10nGames_EditLaunchRemoved" xml:space="preserve"><value>Removed</value></data>
+  <data name="L10nGames_EditLaunchUnchanged" xml:space="preserve"><value>Unchanged</value></data>
+  <data name="L10nGames_EditLaunchBefore" xml:space="preserve"><value>Original launch option #{0}</value></data>
+  <data name="L10nGames_EditLaunchAfter" xml:space="preserve"><value>Edited launch option #{0}</value></data>
+  <data name="L10nGames_EditLaunchCommand" xml:space="preserve"><value>Name: {0}&#10;Executable: {1}&#10;Arguments: {2}&#10;Working directory: {3}&#10;Platform: {4}</value></data>
+  <data name="L10nGames_EditEmptyValue" xml:space="preserve"><value>(Empty)</value></data>
+  <data name="L10nGames_EditEmpty" xml:space="preserve"><value>There are no edited games yet.</value></data>
+  <data name="L10nGames_EditNoMatches" xml:space="preserve"><value>No games match your search or filters.</value></data>
+  <data name="L10nGames_EditUndo" xml:space="preserve"><value>Undo</value></data>
+  <data name="L10nGames_EditUndoTitle" xml:space="preserve"><value>Undo game edits</value></data>
+  <data name="L10nGames_EditUndoConfirm" xml:space="preserve"><value>Undo the local game info edits for “{0}”?</value></data>
+  <data name="L10nGames_EditUndoFailed" xml:space="preserve"><value>Could not undo the local game info edits.</value></data>
+  <data name="L10nGames_SaveAndApply" xml:space="preserve">
+    <value>Save &amp; Apply</value>
+  </data>
+  <data name="L10nGames_ApplyRestartSteamConfirm" xml:space="preserve">
+    <value>Applying edited game details requires closing and restarting Steam. Click OK to close Steam, apply the changes, and restart Steam automatically.</value>
+  </data>
+  <data name="L10nGames_SaveToSteamRestarting" xml:space="preserve">
+    <value>Changes applied to Steam. Restarting Steam.</value>
+  </data>
+  <data name="L10nGames_CloseSteamFailed" xml:space="preserve">
+    <value>Could not close Steam automatically. Please fully exit Steam and try again.</value>
+  </data>
+  <data name="L10nGames_ApplyToSteamTip" xml:space="preserve">
+    <value>Apply edited game details to Steam (prompts to close and restart Steam if running)</value>
   </data>
   <data name="L10nGames_SaveLocalEdit" xml:space="preserve">
     <value>Save locally</value>
   </data>
   <data name="L10nGames_ExitSteamBeforeApply" xml:space="preserve">
-    <value>Fully exit Steam, then click Apply to Steam.</value>
+    <value>Fully exit Steam, then click Save &amp; Apply.</value>
   </data>
   <data name="L10nGames_ImageDownloadWait" xml:space="preserve">
     <value>Downloading images may take some time. Please wait.</value>
@@ -6358,7 +6418,7 @@ Make sure the account or game library matches the backup source.</value>
     <value>Edit Steam games</value>
   </data>
   <data name="L10nGames_EditDescription" xml:space="preserve">
-    <value>Game details and launch options are saved locally. Fully exit Steam before applying these changes. Custom covers are saved separately.</value>
+    <value>Game details and launch options are saved locally. Choose Save &amp; Apply to write the changes to Steam. If Steam is running, you’ll be asked to close and restart it. Custom artwork is saved separately.</value>
   </data>
   <data name="L10nGames_IdleTitle" xml:space="preserve">
     <value>Steam playtime idling</value>

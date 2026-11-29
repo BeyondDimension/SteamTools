@@ -29,8 +29,12 @@ public sealed partial class GameAccountPageViewModel
             steam.LoadUsers();
         }, notifyOnInitialValue: false).AddTo(this);
         AddPlatformCommand = ReactiveCommand.Create<PlatformAccount>(AddPlatform);
-        LoginNewCommand = ReactiveCommand.Create(LoginNewUser);
-        SaveCurrentUserCommand = ReactiveCommand.Create(SaveCurrentUser);
+        var loginNewCommand = ReactiveCommand.CreateFromTask(LoginNewUserAsync);
+        loginNewCommand.ThrownExceptions.Subscribe(ex => ex.LogAndShowT(nameof(GameAccountPageViewModel)));
+        LoginNewCommand = loginNewCommand;
+        var saveCurrentUserCommand = ReactiveCommand.CreateFromTask(SaveCurrentUserAsync);
+        saveCurrentUserCommand.ThrownExceptions.Subscribe(ex => ex.LogAndShowT(nameof(GameAccountPageViewModel)));
+        SaveCurrentUserCommand = saveCurrentUserCommand;
         RefreshCommand = ReactiveCommand.Create(() => SelectedPlatform?.LoadUsers());
         ShareManageCommand = ReactiveCommand.Create(async () =>
         {
@@ -58,6 +62,8 @@ public sealed partial class GameAccountPageViewModel
         GamePlatforms?.Add(platform);
         AddGamePlatforms?.Remove(platform);
         GameAccountSettings.EnablePlatforms.Add(platform.FullName);
+        platform.LoadUsers();
+        SelectedPlatform = platform;
     }
 
     public void RemovePlatform(PlatformAccount platform)
@@ -67,9 +73,12 @@ public sealed partial class GameAccountPageViewModel
             Toast.Show(ToastIcon.Warning, AppResources.Warning_PlatformDeletionNotAllowed_.Format(platform.FullName));
             return;
         }
+        var wasSelected = ReferenceEquals(SelectedPlatform, platform);
         AddGamePlatforms?.Add(platform);
         GamePlatforms?.Remove(platform);
         GameAccountSettings.EnablePlatforms.Remove(platform.FullName);
+        if (wasSelected)
+            SelectedPlatform = GamePlatforms?.FirstOrDefault();
     }
 
     IEnumerable<PlatformAccount>? GetSupportPlatforms()
@@ -86,7 +95,15 @@ public sealed partial class GameAccountPageViewModel
             {
                 if (platform.ClearPaths?.Contains("SAME_AS_LOGIN_FILES") == true && platform.LoginFiles != null)
                 {
-                    platform.ClearPaths = platform.LoginFiles.Keys.ToList();
+                    var expandedClearPaths = new List<string>();
+                    foreach (var clearPath in platform.ClearPaths)
+                    {
+                        if (clearPath == "SAME_AS_LOGIN_FILES")
+                            expandedClearPaths.AddRange(platform.LoginFiles.Keys);
+                        else
+                            expandedClearPaths.Add(clearPath);
+                    }
+                    platform.ClearPaths = expandedClearPaths;
                 }
                 if (GameAccountSettings.PlatformSettings.ContainsKey(platform.FullName))
                 {
@@ -136,9 +153,11 @@ public sealed partial class GameAccountPageViewModel
                 AddGamePlatforms = new ObservableCollection<PlatformAccount>(temp);
             }
         }
+
+        SelectedPlatform ??= GamePlatforms?.FirstOrDefault();
     }
 
-    async void SaveCurrentUser()
+    async Task SaveCurrentUserAsync()
     {
         if (!CheckPlatformStatus(SelectedPlatform)) return;
         var textModel = new TextBoxWindowViewModel();
@@ -159,7 +178,7 @@ public sealed partial class GameAccountPageViewModel
         }
     }
 
-    async void LoginNewUser()
+    async Task LoginNewUserAsync()
     {
         if (!CheckPlatformStatus(SelectedPlatform)) return;
         var textModel = new MessageBoxWindowViewModel

@@ -155,7 +155,7 @@
         CloseButtonOverlayMode="OnPointerOver"
         IsAddTabButtonVisible="False"
         Padding="0"
-        SelectedItem="{Binding SelectedPlatform}"
+        SelectedItem="{Binding SelectedPlatform, Mode=TwoWay}"
         SelectionChanged="TabView_SelectedItemChanged"
         TabCloseRequested="TabView_TabCloseRequested"
         TabItemsSource="{Binding GamePlatforms}"
@@ -235,30 +235,31 @@
                 </Button.Flyout>
             </Button>
         </ui:FATabView.TabStripFooter>
-        <ui:FATabView.Styles>
-            <Style Selector="ui|FATabViewItem" x:DataType="spp:PlatformAccount">
-                <!--<Setter Property="IconSource">
-                    <ui:FAFontIconSource Glyph="{Binding Icon}" />
-                </Setter>-->
-                <Setter Property="Content" Value="{Binding}" />
-                <Setter Property="ContentTemplate">
-                    <DataTemplate DataType="spp:PlatformAccount">
-                        <spp:AccountItems />
-                    </DataTemplate>
-                </Setter>
-            </Style>
-        </ui:FATabView.Styles>
+        <ui:FATabView.DataTemplates>
+            <DataTemplate DataType="spp:PlatformAccount">
+                <spp:AccountItems />
+            </DataTemplate>
+        </ui:FATabView.DataTemplates>
         <ui:FATabView.TabItemTemplate>
             <DataTemplate DataType="spp:PlatformAccount">
-                <DockPanel>
-                    <PathIcon
-                        Data="{Binding Icon, Converter={StaticResource ResourceKeyValueConverter}}"
-                        DockPanel.Dock="Left"
-                        Height="16"
-                        Margin="0,0,8,0"
-                        Width="16" />
-                    <TextBlock DockPanel.Dock="Right" Text="{Binding FullName}" />
-                </DockPanel>
+                <ui:FATabViewItem
+                    Content="{Binding}"
+                    Header="{Binding}"
+                    IsClosable="{Binding !IsSteamPlatform}">
+                    <ui:FATabViewItem.HeaderTemplate>
+                        <DataTemplate DataType="spp:PlatformAccount">
+                            <DockPanel>
+                                <PathIcon
+                                    Data="{Binding Icon, Converter={StaticResource ResourceKeyValueConverter}}"
+                                    DockPanel.Dock="Left"
+                                    Height="16"
+                                    Margin="0,0,8,0"
+                                    Width="16" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding FullName}" />
+                            </DockPanel>
+                        </DataTemplate>
+                    </ui:FATabViewItem.HeaderTemplate>
+                </ui:FATabViewItem>
             </DataTemplate>
         </ui:FATabView.TabItemTemplate>
     </ui:FATabView>

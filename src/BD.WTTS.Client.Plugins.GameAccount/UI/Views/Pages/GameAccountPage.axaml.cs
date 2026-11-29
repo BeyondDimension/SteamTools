@@ -46,31 +46,37 @@ public partial class GameAccountPage : PageBase<GameAccountPageViewModel>
     {
         foreach (var item in args.AddedItems)
         {
-            if (item is PlatformAccount platform && !File.Exists(platform.ExePath))
+            if (item is PlatformAccount platform)
             {
-                var model = new PlatformSettingsPageViewModel(platform);
+                if (!platform.HasLoadedUsers && !platform.IsLoading)
+                    platform.LoadUsers();
 
-                TracepointHelper.TrackEvent("GameAccountPlatformLoad", new Dictionary<string, string> {
-                    { "Name", platform.Platform.ToString() },
-                });
-
-                if (!await IWindowManager.Instance.ShowTaskDialogAsync(model, AppResources.Title_SetUp_.Format(platform.FullName),
-                    subHeader: AppResources.SubHeader_FirstNeedToSetPlatformPath_.Format(platform.FullName),
-                    pageContent: new PlatformSettingsPage(),
-                    isCancelButton: true,
-                    cancelCloseAction: () =>
-                    {
-                        var cancel = !File.Exists(platform.PlatformSetting?.PlatformPath);
-                        if (cancel)
-                        {
-                            Toast.Show(ToastIcon.Error, AppResources.Error_IncorrectPlatformPathSelection_.Format(platform.FullName));
-                        }
-                        return cancel;
-                    }))
+                if (!File.Exists(platform.ExePath))
                 {
-                    if (!File.Exists(platform.PlatformSetting?.PlatformPath))
+                    var model = new PlatformSettingsPageViewModel(platform);
+
+                    TracepointHelper.TrackEvent("GameAccountPlatformLoad", new Dictionary<string, string> {
+                        { "Name", platform.Platform.ToString() },
+                    });
+
+                    if (!await IWindowManager.Instance.ShowTaskDialogAsync(model, AppResources.Title_SetUp_.Format(platform.FullName),
+                        subHeader: AppResources.SubHeader_FirstNeedToSetPlatformPath_.Format(platform.FullName),
+                        pageContent: new PlatformSettingsPage(),
+                        isCancelButton: true,
+                        cancelCloseAction: () =>
+                        {
+                            var cancel = !File.Exists(platform.PlatformSetting?.PlatformPath);
+                            if (cancel)
+                            {
+                                Toast.Show(ToastIcon.Error, AppResources.Error_IncorrectPlatformPathSelection_.Format(platform.FullName));
+                            }
+                            return cancel;
+                        }))
                     {
-                        Toast.Show(ToastIcon.Error, AppResources.Error_PathFailedUnableSwitchAccount_.Format(platform.FullName));
+                        if (!File.Exists(platform.PlatformSetting?.PlatformPath))
+                        {
+                            Toast.Show(ToastIcon.Error, AppResources.Error_PathFailedUnableSwitchAccount_.Format(platform.FullName));
+                        }
                     }
                 }
             }

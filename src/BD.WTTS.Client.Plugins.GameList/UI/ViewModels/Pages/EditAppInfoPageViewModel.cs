@@ -21,6 +21,7 @@ public sealed partial class EditAppInfoPageViewModel : WindowViewModel
     readonly CancellationTokenSource mediaLifetime = new();
     readonly HashSet<SteamGridItemType> changedImages = [];
     readonly Dictionary<SteamGridItemType, Stream> images = [];
+    int steamGridRequestVersion;
     bool closed;
 
     [Reactive] public partial int DraftTabIndex { get; set; }
@@ -148,13 +149,14 @@ public sealed partial class EditAppInfoPageViewModel : WindowViewModel
 
     public async Task SaveEditAppInfoAsync()
     {
+        var appInfoSaved = false;
         try
         {
             var edited = SteamAppEdit.Capture(Draft) with { Name = DraftName ?? string.Empty };
             if (!edited.Diff(openingValues).IsEmpty)
             {
                 await SteamConnectService.Current.SaveGameAppEditAsync(App, edited.Diff(originals));
-                Toast.Show(ToastIcon.Info, Strings.L10nGames_SaveEditNotice);
+                appInfoSaved = true;
             }
         }
         catch (Exception ex)
@@ -163,16 +165,26 @@ public sealed partial class EditAppInfoPageViewModel : WindowViewModel
             Toast.Show(ToastIcon.Error, Strings.SaveEditedAppInfo_SaveFailed);
         }
 
+        var imagesSaved = await SaveCustomImagesAsync();
+        if (appInfoSaved)
+            Toast.Show(ToastIcon.Info, Strings.L10nGames_SaveEditNotice);
+        else if (imagesSaved)
+            Toast.Show(ToastIcon.Success, Strings.L10nGames_SaveImagesNotice);
+    }
+
+    async Task<bool> SaveCustomImagesAsync()
+    {
         if (changedImages.Count == 0)
-            return;
+            return false;
 
         var user = GetCurrentSteamUser();
         if (user == null)
         {
             Toast.Show(ToastIcon.Error, Strings.SaveEditedAppInfo_SteamUserNullTip);
-            return;
+            return false;
         }
 
+        var imagesSaved = false;
         foreach (var type in changedImages)
         {
             try
@@ -186,6 +198,7 @@ public sealed partial class EditAppInfoPageViewModel : WindowViewModel
                     continue;
                 if (await ISteamService.Instance.SaveAppImageToSteamFile(stream, user, App.AppId, type))
                 {
+                    imagesSaved = true;
                     App.RaisePropertyChanged(type switch
                     {
                         SteamGridItemType.Header => nameof(App.HeaderLogoStream),
@@ -202,6 +215,7 @@ public sealed partial class EditAppInfoPageViewModel : WindowViewModel
             }
             Toast.Show(ToastIcon.Error, string.Format(Strings.SaveImageFileFailed, type));
         }
+        return imagesSaved;
     }
 
     void ResetEditAppInfo()
@@ -214,15 +228,16 @@ public sealed partial class EditAppInfoPageViewModel : WindowViewModel
 
     public async void RefreshSteamGridItemList(SteamGridItemType type)
     {
+        var requestVersion = ++steamGridRequestVersion;
         IsLoadingSteamGrid = true;
         _SteamGridItemSourceList.Clear();
         try
         {
             var grid = await ISteamGridDBWebApiServiceImpl.Instance.GetSteamGridAppBySteamAppId(App.AppId);
-            if (grid == null || closed)
+            if (grid == null || !IsCurrentRequest())
                 return;
             var items = await ISteamGridDBWebApiServiceImpl.Instance.GetSteamGridItemsByGameId(grid.Id, type);
-            if (!closed && items.Any_Nullable())
+            if (IsCurrentRequest() && items.Any_Nullable())
                 _SteamGridItemSourceList.AddOrUpdate(items);
         }
         catch (Exception ex)
@@ -231,9 +246,11 @@ public sealed partial class EditAppInfoPageViewModel : WindowViewModel
         }
         finally
         {
-            if (!closed)
+            if (IsCurrentRequest())
                 IsLoadingSteamGrid = false;
         }
+
+        bool IsCurrentRequest() => !closed && steamGridRequestVersion == requestVersion;
     }
 
     public async Task ApplyCustomImageToApp(SteamGridItemType type, SteamGridItem item)
