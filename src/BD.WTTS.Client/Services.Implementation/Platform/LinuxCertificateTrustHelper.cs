@@ -162,17 +162,50 @@ internal static class LinuxCertificateTrustHelper
         return fileExists(candidate) ? candidate : null;
     }
 
-    internal static bool IsSystemStoreWritable(LinuxSystemCertificateStore store, string? procMountsContent)
+    internal static bool IsSystemStoreWritable(
+            LinuxSystemCertificateStore store,
+            string? procMountsContent,
+            Func<string, string>? resolvePath = null)
     {
         if (string.IsNullOrWhiteSpace(procMountsContent))
             return true;
 
         foreach (var path in store.WritableCheckPaths)
         {
-            if (IsPathOnReadOnlyMount(path, procMountsContent))
+            if (IsPathOnReadOnlyMount(resolvePath?.Invoke(path) ?? path, procMountsContent))
                 return false;
         }
         return true;
+    }
+
+    internal static string ResolveDirectoryPath(string path)
+    {
+        var remaining = Path.GetFullPath(path);
+        var linksFollowed = 0;
+        var resolved = "/";
+
+        while (remaining.Length > 1)
+        {
+            var separator = remaining.IndexOf('/', 1);
+            var component = separator < 0 ? remaining[1..] : remaining[1..separator];
+            remaining = separator < 0 ? "/" : remaining[separator..];
+            var candidate = Path.Combine(resolved, component);
+            var linkTarget = new DirectoryInfo(candidate).LinkTarget;
+            if (linkTarget == null)
+            {
+                resolved = candidate;
+                continue;
+            }
+
+            if (++linksFollowed > 40)
+                throw new IOException($"Too many symbolic links while resolving {path}.");
+
+            var target = Path.GetFullPath(linkTarget, resolved);
+            remaining = Path.GetFullPath(target + remaining);
+            resolved = "/";
+        }
+
+        return resolved;
     }
 
     internal static bool IsPathOnReadOnlyMount(string path, string procMountsContent)

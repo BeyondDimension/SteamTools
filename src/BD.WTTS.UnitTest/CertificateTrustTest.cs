@@ -207,6 +207,71 @@ public sealed class CertificateTrustTest
     }
 
     [Test]
+    public void LinuxChecksTheMountContainingTheResolvedCertificateStore()
+    {
+        if (!OperatingSystem.IsLinux())
+            Assert.Ignore("Symbolic link mount detection is specific to Linux.");
+
+        var root = Path.Combine(LinuxCertificateTrustHelper.ResolveDirectoryPath(Path.GetTempPath()),
+            $"wtts-cert-mount-{Guid.NewGuid():N}");
+        var readOnly = Path.Combine(root, "usr");
+        var writable = Path.Combine(root, "var");
+        Directory.CreateDirectory(readOnly);
+        Directory.CreateDirectory(writable);
+        try
+        {
+            Directory.CreateSymbolicLink(Path.Combine(readOnly, "local"), "../var");
+            Directory.CreateSymbolicLink(Path.Combine(writable, "readonly"), "../usr");
+            var mounts = $"""
+                /dev/root / ext4 rw 0 0
+                overlay {readOnly} overlay ro 0 0
+                /dev/var {writable} ext4 rw 0 0
+                """;
+            var writableStore = new LinuxSystemCertificateStore(
+                Path.Combine(readOnly, "local", "share", "ca-certificates"),
+                "update-ca-certificates", false, [], [],
+                [Path.Combine(readOnly, "local", "share", "ca-certificates")]);
+            var readOnlyStore = writableStore with
+            {
+                WritableCheckPaths = [Path.Combine(writable, "readonly", "missing")],
+            };
+            var systemTrusted = false;
+            var elevatedInstallCalled = false;
+            var installResult = LinuxCertificateTrustHelper.ExecuteInstallFlow(
+                hasSystemStore: true,
+                systemStoreWritable: LinuxCertificateTrustHelper.IsSystemStoreWritable(
+                    writableStore, mounts, LinuxCertificateTrustHelper.ResolveDirectoryPath),
+                isSteamOS: false,
+                isSystemTrusted: () => systemTrusted,
+                isNssTrusted: () => false,
+                recordNssInstallation: () => { },
+                runElevatedSystemInstall: () =>
+                {
+                    elevatedInstallCalled = true;
+                    systemTrusted = true;
+                    return 0;
+                },
+                installNss: () => { });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(LinuxCertificateTrustHelper.ResolveDirectoryPath(writableStore.AnchorDirectory),
+                    Is.EqualTo(Path.Combine(writable, "share", "ca-certificates")));
+                Assert.That(LinuxCertificateTrustHelper.IsSystemStoreWritable(
+                    writableStore, mounts, LinuxCertificateTrustHelper.ResolveDirectoryPath), Is.True);
+                Assert.That(LinuxCertificateTrustHelper.IsSystemStoreWritable(
+                    readOnlyStore, mounts, LinuxCertificateTrustHelper.ResolveDirectoryPath), Is.False);
+                Assert.That(elevatedInstallCalled, Is.True);
+                Assert.That(installResult, Is.True);
+            });
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
     public void SteamOsFallsBackToNssWhenPkexecIsCanceledOrReadOnly()
     {
         // Case 1: SteamOS writable /etc, user cancels pkexec (no deck password set) -> falls back to NSS and succeeds!
