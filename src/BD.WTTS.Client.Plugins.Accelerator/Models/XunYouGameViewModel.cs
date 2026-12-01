@@ -3,6 +3,14 @@ namespace BD.WTTS.Models;
 [MP2Obj(MP2SerializeLayout.Explicit)]
 public partial class XunYouGameViewModel : ReactiveSerializationObject, IReactiveObject
 {
+    XunYouPicInfo? picInfo;
+    uint pingValue;
+    bool pingValueIsInvalid;
+    float pingSpeedLoss;
+    bool isAccelerating;
+    XunYouGameArea? selectedArea;
+    XunYouGameServer? selectedServer;
+
     /// <inheritdoc cref="XunYouGame"/>
     [MP2Key(0), JsonPropertyOrder(0)]
     public XunYouGame Model { get; set; } = model;
@@ -10,23 +18,57 @@ public partial class XunYouGameViewModel : ReactiveSerializationObject, IReactiv
     /// <summary>
     /// PicInfo
     /// </summary>
-    [Reactive]
     [XmlIgnore, IgnoreDataMember, SystemTextJsonIgnore, NewtonsoftJsonIgnore, MPIgnore, MP2Ignore]
-    public partial XunYouPicInfo? PicInfo { get; set; }
+    public XunYouPicInfo? PicInfo
+    {
+        get => picInfo;
+        set
+        {
+            if (EqualityComparer<XunYouPicInfo?>.Default.Equals(picInfo, value))
+                return;
+
+            this.RaiseAndSetIfChanged(ref picInfo, value);
+            this.RaisePropertyChanged(nameof(CoverImageUrl));
+            this.RaisePropertyChanged(nameof(HeroCoverImageUrl));
+            this.RaisePropertyChanged(nameof(BestIconUrl));
+        }
+    }
 
     /// <summary>
     /// 加速延迟
     /// </summary>
-    [Reactive]
     [XmlIgnore, IgnoreDataMember, SystemTextJsonIgnore, NewtonsoftJsonIgnore, MPIgnore, MP2Ignore]
-    public partial uint PingValue { get; set; }
+    public uint PingValue
+    {
+        get => pingValue;
+        set
+        {
+            if (EqualityComparer<uint>.Default.Equals(pingValue, value))
+                return;
+
+            this.RaiseAndSetIfChanged(ref pingValue, value);
+            this.RaisePropertyChanged(nameof(PingDisplayText));
+            this.RaisePropertyChanged(nameof(StatusBadgeText));
+        }
+    }
 
     /// <summary>
     /// 加速延迟是否无效
     /// </summary>
-    [Reactive]
     [XmlIgnore, IgnoreDataMember, SystemTextJsonIgnore, NewtonsoftJsonIgnore, MPIgnore, MP2Ignore]
-    public partial bool PingValueIsInvalid { get; set; }
+    public bool PingValueIsInvalid
+    {
+        get => pingValueIsInvalid;
+        set
+        {
+            if (EqualityComparer<bool>.Default.Equals(pingValueIsInvalid, value))
+                return;
+
+            this.RaiseAndSetIfChanged(ref pingValueIsInvalid, value);
+            this.RaisePropertyChanged(nameof(PingDisplayText));
+            this.RaisePropertyChanged(nameof(StatusBadgeText));
+        }
+    }
 
     /// <summary>
     /// 设置加速延迟
@@ -44,9 +86,19 @@ public partial class XunYouGameViewModel : ReactiveSerializationObject, IReactiv
     /// <summary>
     /// 加速丢包率
     /// </summary>
-    [Reactive]
     [XmlIgnore, IgnoreDataMember, SystemTextJsonIgnore, NewtonsoftJsonIgnore, MPIgnore, MP2Ignore]
-    public partial float PingSpeedLoss { get; set; }
+    public float PingSpeedLoss
+    {
+        get => pingSpeedLoss;
+        set
+        {
+            if (EqualityComparer<float>.Default.Equals(pingSpeedLoss, value))
+                return;
+
+            this.RaiseAndSetIfChanged(ref pingSpeedLoss, value);
+            this.RaisePropertyChanged(nameof(PingLossDisplayText));
+        }
+    }
 
     XunYouGameInfo? _GameInfo;
 
@@ -72,9 +124,20 @@ public partial class XunYouGameViewModel : ReactiveSerializationObject, IReactiv
     /// <summary>
     /// 是否正在加速等待
     /// </summary>
-    [Reactive]
     [MP2Ignore, SystemTextJsonIgnore]
-    public partial bool IsAccelerating { get; set; }
+    public bool IsAccelerating
+    {
+        get => isAccelerating;
+        set
+        {
+            if (EqualityComparer<bool>.Default.Equals(isAccelerating, value))
+                return;
+
+            this.RaiseAndSetIfChanged(ref isAccelerating, value);
+            this.RaisePropertyChanged(nameof(IsActive));
+            this.RaisePropertyChanged(nameof(StatusBadgeText));
+        }
+    }
 
     /// <summary>
     /// 加速进度
@@ -99,9 +162,54 @@ public partial class XunYouGameViewModel : ReactiveSerializationObject, IReactiv
                 _IsAccelerated = value;
                 this.RaisePropertyChanged();
                 this.RaisePropertyChanged(nameof(ShowStart));
+                this.RaisePropertyChanged(nameof(IsActive));
+                this.RaisePropertyChanged(nameof(StatusBadgeText));
             }
         }
     }
+
+    [XmlIgnore, IgnoreDataMember, SystemTextJsonIgnore, NewtonsoftJsonIgnore, MPIgnore, MP2Ignore]
+    public bool IsActive => IsAccelerating || IsAccelerated;
+
+    [XmlIgnore, IgnoreDataMember, SystemTextJsonIgnore, NewtonsoftJsonIgnore, MPIgnore, MP2Ignore]
+    public string CoverImageUrl => PicInfo?.Small?.Url ?? PicInfo?.Large?.Url ?? PicUrl ?? string.Empty;
+
+    [XmlIgnore, IgnoreDataMember, SystemTextJsonIgnore, NewtonsoftJsonIgnore, MPIgnore, MP2Ignore]
+    public string HeroCoverImageUrl => PicInfo?.Large?.Url ?? PicInfo?.Small?.Url ?? PicUrl ?? string.Empty;
+
+    [XmlIgnore, IgnoreDataMember, SystemTextJsonIgnore, NewtonsoftJsonIgnore, MPIgnore, MP2Ignore]
+    public string BestIconUrl => PicInfo?.Icon?.Url ?? IconUrl ?? string.Empty;
+
+    [XmlIgnore, IgnoreDataMember, SystemTextJsonIgnore, NewtonsoftJsonIgnore, MPIgnore, MP2Ignore]
+    public string AreaDisplayText
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(SelectedArea?.Name))
+                return Strings.GameAccelerator_AreaNotSelected;
+
+            return string.IsNullOrWhiteSpace(SelectedServer?.Name)
+                ? SelectedArea.Name
+                : $"{SelectedArea.Name} · {SelectedServer.Name}";
+        }
+    }
+
+    [XmlIgnore, IgnoreDataMember, SystemTextJsonIgnore, NewtonsoftJsonIgnore, MPIgnore, MP2Ignore]
+    public string PingDisplayText => PingValueIsInvalid || PingValue == 0 ? "-- ms" : $"{PingValue} ms";
+
+    [XmlIgnore, IgnoreDataMember, SystemTextJsonIgnore, NewtonsoftJsonIgnore, MPIgnore, MP2Ignore]
+    public string PingLossDisplayText => $"{PingSpeedLoss:0.#}%";
+
+    [XmlIgnore, IgnoreDataMember, SystemTextJsonIgnore, NewtonsoftJsonIgnore, MPIgnore, MP2Ignore]
+    public string StatusBadgeText => IsAccelerating
+        ? Strings.GameAccelerator_Status_Connecting
+        : PingValueIsInvalid || PingValue == 0
+            ? Strings.GameAccelerator_Status_Accelerated
+            : $"{Strings.GameAccelerator_Status_Accelerated} · {PingValue} ms";
+
+    [Reactive]
+    [XmlIgnore, IgnoreDataMember, SystemTextJsonIgnore, NewtonsoftJsonIgnore, MPIgnore, MP2Ignore]
+    public partial DateTimeOffset? AccelerationStartedAt { get; set; }
 
     /// <summary>
     /// 是否正在停止加速等待
@@ -121,16 +229,36 @@ public partial class XunYouGameViewModel : ReactiveSerializationObject, IReactiv
     /// <summary>
     /// 加速的区服
     /// </summary>
-    [Reactive]
     [MP2Key(2), JsonPropertyOrder(2)]
-    public partial XunYouGameArea? SelectedArea { get; set; }
+    public XunYouGameArea? SelectedArea
+    {
+        get => selectedArea;
+        set
+        {
+            if (EqualityComparer<XunYouGameArea?>.Default.Equals(selectedArea, value))
+                return;
+
+            this.RaiseAndSetIfChanged(ref selectedArea, value);
+            this.RaisePropertyChanged(nameof(AreaDisplayText));
+        }
+    }
 
     /// <summary>
     /// 加速的区服服务器
     /// </summary>
-    [Reactive]
     [MP2Key(3), JsonPropertyOrder(3)]
-    public partial XunYouGameServer? SelectedServer { get; set; }
+    public XunYouGameServer? SelectedServer
+    {
+        get => selectedServer;
+        set
+        {
+            if (EqualityComparer<XunYouGameServer?>.Default.Equals(selectedServer, value))
+                return;
+
+            this.RaiseAndSetIfChanged(ref selectedServer, value);
+            this.RaisePropertyChanged(nameof(AreaDisplayText));
+        }
+    }
 }
 
 /// <summary>
@@ -194,57 +322,23 @@ sealed partial class XunYouGameViewModel(XunYouGame model) : ReactiveSerializati
 
 sealed class LastAccelerateTimeComparer : IComparer<XunYouGameViewModel>
 {
-    /// <inheritdoc/>
     public int Compare(XunYouGameViewModel? x, XunYouGameViewModel? y)
     {
-        if (x == null || y == null)
+        if (ReferenceEquals(x, y))
             return 0;
-        if (x.IsAccelerating)
-        {
-            return -1;
-        }
-        else if (y.IsAccelerating)
-        {
+        if (x is null)
             return 1;
-        }
-        if (x.IsAccelerated)
-        {
+        if (y is null)
             return -1;
-        }
-        else if (y.IsAccelerated)
-        {
-            return 1;
-        }
-        else if (x.LastAccelerateTime.HasValue && y.LastAccelerateTime.HasValue)
-        {
-            return y.LastAccelerateTime.Value.CompareTo(x.LastAccelerateTime.Value);
-        }
-        else if (x.LastAccelerateTime.HasValue)
-        {
-            return -1;
-        }
-        else if (y.LastAccelerateTime.HasValue)
-        {
-            return 1;
-        }
-        else
-        {
-            var mygamekeys = GameAcceleratorSettings.MyGames.Value?.Keys;
-            if (mygamekeys != null)
-            {
-                var x2 = mygamekeys.IndexOf(x.Id);
-                var y2 = mygamekeys.IndexOf(y.Id);
-                if (x2 < y2)
-                {
-                    return -1;
-                }
-                else if (x2 > y2)
-                {
-                    return 1;
-                }
-            }
 
-            return 0;
-        }
+        var order = y.IsAccelerating.CompareTo(x.IsAccelerating);
+        if (order == 0)
+            order = y.IsAccelerated.CompareTo(x.IsAccelerated);
+        if (order == 0)
+            order = Nullable.Compare(y.LastAccelerateTime, x.LastAccelerateTime);
+        if (order == 0 && !x.LastAccelerateTime.HasValue && GameAcceleratorSettings.MyGames.Value?.Keys is { } keys)
+            order = keys.IndexOf(x.Id).CompareTo(keys.IndexOf(y.Id));
+
+        return order != 0 ? order : x.Id.CompareTo(y.Id);
     }
 }

@@ -262,17 +262,13 @@
                         TextWrapping="Wrap" />
                 </StackPanel>
             </spp:ContentLoader.NoResultMessage>
-            <ItemsRepeater x:Name="AuthRepeater" HorizontalCacheLength="0" ItemsSource="{Binding Auths}" VerticalCacheLength="1">
-                <ItemsRepeater.Layout>
-                    <UniformGridLayout
-                        ItemsJustification="Start"
-                        ItemsStretch="Fill"
-                        MinColumnSpacing="8"
-                        MinItemHeight="108"
-                        MinItemWidth="280"
-                        MinRowSpacing="8" />
-                </ItemsRepeater.Layout>
-                <ItemsRepeater.ItemTemplate>
+            <ItemsControl x:Name="AuthCards" ClipToBounds="True" KeyboardNavigation.TabNavigation="Once" ItemsSource="{Binding Auths}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <spp:ResponsiveCardPanel MinItemWidth="280" MinItemHeight="108" Spacing="8" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type spp:AuthenticatorItemModel}">
                         <spp:AuthenticatorItem>
                             <spp:AuthenticatorItem.ContextFlyout>
@@ -363,8 +359,8 @@
                             </spp:AuthenticatorItem.ContextFlyout>
                         </spp:AuthenticatorItem>
                     </DataTemplate>
-                </ItemsRepeater.ItemTemplate>
-            </ItemsRepeater>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
         </spp:ContentLoader>
         <Canvas x:Name="DragOverlay" ClipToBounds="False" IsHitTestVisible="False">
             <Border

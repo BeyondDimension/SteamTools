@@ -1,0 +1,394 @@
+<UserControl
+    x:Class="BD.WTTS.UI.Views.Controls.GameAcceleratorTabView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:s="https://steampp.net/services"
+    xmlns:spp="https://steampp.net/ui"
+    xmlns:ui="using:FluentAvalonia.UI.Controls"
+    d:DesignHeight="620"
+    d:DesignWidth="980"
+    x:CompileBindings="True"
+    x:DataType="spp:GameAcceleratorPageViewModel"
+    mc:Ignorable="d">
+    <UserControl.Styles>
+        <Style Selector="Border.game-surface">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+        </Style>
+        <Style Selector="Border.game-list-row">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+            <Setter Property="Padding" Value="12,9" />
+        </Style>
+        <Style Selector="Border.game-list-row:pointerover">
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlElevationBorderBrush}" />
+        </Style>
+        <Style Selector="Border.game-list-row.active">
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        </Style>
+        <Style Selector="TextBlock.game-caption">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="Theme" Value="{StaticResource CaptionTextBlockStyle}" />
+        </Style>
+        <Style Selector="Border.game-badge">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="7,2" />
+        </Style>
+        <Style Selector="Border.game-badge.success">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorSuccessBackgroundBrush}" />
+        </Style>
+        <Style Selector="Border.game-badge.success TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        </Style>
+        <Style Selector="Button.row-stop-btn">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        </Style>
+        <Style Selector="Button.row-stop-btn:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+
+        <Style Selector="TabStrip#GameFilterTabs">
+            <Setter Property="(Grid.Column)" Value="1" />
+        </Style>
+
+        <ContainerQuery Name="gameToolbar" Query="max-width:600">
+            <Style Selector="TabStrip#GameFilterTabs">
+                <Setter Property="(Grid.Row)" Value="1" />
+                <Setter Property="(Grid.Column)" Value="0" />
+                <Setter Property="(Grid.ColumnSpan)" Value="2" />
+                <Setter Property="HorizontalAlignment" Value="Left" />
+                <Setter Property="Margin" Value="0,6,0,0" />
+            </Style>
+        </ContainerQuery>
+    </UserControl.Styles>
+
+    <ScrollViewer
+        Name="GameScrollViewer"
+        Padding="0,0,10,12"
+        HorizontalScrollBarVisibility="Disabled"
+        VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="10">
+            <!-- 1. Pinned Active Acceleration Hero Banner (Game list stays visible below) -->
+            <spp:GameDetail
+                Content="{Binding Source={x:Static s:GameAcceleratorService.Current}, Path=CurrentAcceleratorGame, Mode=OneWay}"
+                IsVisible="{Binding Source={x:Static s:GameAcceleratorService.Current}, Path=HasCurrentAcceleratorGame, Mode=OneWay}" />
+
+            <!-- Loading Indicator -->
+            <ProgressBar
+                IsIndeterminate="True"
+                IsVisible="{Binding Source={x:Static s:GameAcceleratorService.Current}, Path=IsLoadingGames, Mode=OneWay}" />
+
+            <!-- 2. Compact ScriptPage-Style Toolbar -->
+            <Border
+                Padding="10,8"
+                Classes="game-surface"
+                Container.Name="gameToolbar"
+                Container.Sizing="Width"
+                IsVisible="{Binding HasAnyGames}">
+                <Grid
+                    ColumnDefinitions="*,Auto"
+                    ColumnSpacing="8"
+                    RowDefinitions="Auto,Auto">
+                    <TextBox
+                        PlaceholderText="{x:Static spp:Strings.GameAccelerator_SearchMyGamesPlaceholder}"
+                        Text="{Binding SearchText, Mode=TwoWay}">
+                        <TextBox.InnerRightContent>
+                            <Button
+                                Padding="6,2"
+                                Command="{Binding ClearSearchCommand}"
+                                IsVisible="{Binding HasSearchText}"
+                                Theme="{StaticResource TransparentButton}">
+                                <ui:FASymbolIcon FontSize="11" Symbol="Cancel" />
+                            </Button>
+                        </TextBox.InnerRightContent>
+                    </TextBox>
+
+                    <TabStrip
+                        Name="GameFilterTabs"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource ControlOnImageFillColorDefaultBrush}"
+                        CornerRadius="{StaticResource ControlCornerRadius}"
+                        ItemContainerTheme="{StaticResource TabItemStyle}"
+                        SelectedIndex="{Binding SelectedFilterIndex, Mode=TwoWay}"
+                        Theme="{StaticResource TabStripStyle}">
+                        <TabStripItem Content="{Binding AllFilterLabel}" />
+                        <TabStripItem Content="{Binding RecentFilterLabel}" />
+                    </TabStrip>
+                </Grid>
+            </Border>
+
+            <!-- 3. Section Summary Bar -->
+            <Grid
+                Margin="2,0"
+                ColumnDefinitions="*,Auto"
+                ColumnSpacing="8"
+                IsVisible="{Binding HasAnyGames}">
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Classes="game-caption"
+                    Text="{Binding SummaryText}" />
+                <!-- <TextBlock -->
+                <!--     Grid.Column="1" -->
+                <!--     VerticalAlignment="Center" -->
+                <!--     Classes="game-caption" -->
+                <!--     Text="{x:Static spp:Strings.GameAccelerator_MyGames_AreaHint}" /> -->
+            </Grid>
+
+            <!-- 4. Compact Horizontal List View -->
+            <ItemsRepeater
+                IsVisible="{Binding HasFilteredGames}"
+                ItemsSource="{Binding FilteredGames}">
+                <ItemsRepeater.Layout>
+                    <StackLayout Spacing="6" />
+                </ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="spp:XunYouGameViewModel">
+                        <Border
+                            Classes="game-list-row"
+                            Classes.active="{Binding IsActive}">
+                            <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="11">
+                                <Border
+                                    Width="40"
+                                    Height="40"
+                                    VerticalAlignment="Center"
+                                    Background="{DynamicResource LayerFillColorAltBrush}"
+                                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1"
+                                    ClipToBounds="True"
+                                    CornerRadius="8">
+                                    <spp:Image2
+                                        DecodeWidth="40"
+                                        FallbackSource="avares://BD.WTTS.Client.Plugins.Accelerator/UI/Assets/defaultBackground.png"
+                                        RenderOptions.BitmapInterpolationMode="HighQuality"
+                                        Source="{Binding BestIconUrl}"
+                                        Stretch="UniformToFill" />
+                                </Border>
+
+                                <StackPanel
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Spacing="2">
+                                    <WrapPanel
+                                        VerticalAlignment="Center"
+                                        ItemSpacing="6"
+                                        LineSpacing="3">
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            Text="{Binding Name}"
+                                            TextTrimming="CharacterEllipsis"
+                                            Theme="{StaticResource BodyStrongTextBlockStyle}" />
+                                        <Border
+                                            Classes="game-badge success"
+                                            IsVisible="{Binding IsActive}">
+                                            <TextBlock
+                                                Classes="game-caption"
+                                                FontWeight="SemiBold"
+                                                Text="{Binding StatusBadgeText}" />
+                                        </Border>
+                                    </WrapPanel>
+
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <ui:FASymbolIcon
+                                            FontSize="11"
+                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                            Symbol="Globe" />
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            Classes="game-caption"
+                                            Text="{Binding AreaDisplayText}"
+                                            TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <StackPanel
+                                    Grid.Column="2"
+                                    VerticalAlignment="Center"
+                                    Orientation="Horizontal"
+                                    Spacing="6">
+                                    <Button
+                                        MinHeight="28"
+                                        Padding="9,4"
+                                        Command="{Binding AcceleratorChangeAreaCommand, Source={x:Static s:GameAcceleratorService.Current}}"
+                                        CommandParameter="{Binding}"
+                                        Content="{x:Static spp:Strings.GameAccelerator_ChangeArea}"
+                                        FontSize="12" />
+
+                                    <Button
+                                        MinHeight="28"
+                                        Padding="11,4"
+                                        Classes="accent"
+                                        Command="{Binding GameAcceleratorCommand, Source={x:Static s:GameAcceleratorService.Current}}"
+                                        CommandParameter="{Binding}"
+                                        Content="{x:Static spp:Strings.GameAccelerator_Accelerate}"
+                                        FontSize="12"
+                                        IsEnabled="{Binding Source={x:Static s:GameAcceleratorService.Current}, Path=!CurrentAcceleratorGame?.IsAccelerating, FallbackValue=True, TargetNullValue=True}"
+                                        IsVisible="{Binding !IsActive}" />
+
+                                    <Button
+                                        MinHeight="28"
+                                        Padding="11,4"
+                                        Classes="row-stop-btn"
+                                        Command="{Binding GameAcceleratorCommand, Source={x:Static s:GameAcceleratorService.Current}}"
+                                        CommandParameter="{Binding}"
+                                        Content="{Binding IsAccelerating, Converter={x:Static spp:GameAppItem.ConnectingOrStopTextConverter}}"
+                                        FontSize="12"
+                                        IsEnabled="{Binding !IsAccelerating}"
+                                        IsVisible="{Binding IsActive}" />
+
+                                    <Button
+                                        Width="28"
+                                        Height="28"
+                                        Padding="0"
+                                        Command="{Binding DeleteMyGameCommand, Source={x:Static s:GameAcceleratorService.Current}}"
+                                        CommandParameter="{Binding}"
+                                        IsVisible="{Binding !IsAccelerating}"
+                                        Theme="{StaticResource TransparentButton}"
+                                        ToolTip.Tip="{x:Static spp:Strings.Delete}">
+                                        <ui:FASymbolIcon FontSize="13" Symbol="Delete" />
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+
+            <!-- 5. Filtered Empty State -->
+            <Border
+                Padding="24,28"
+                Classes="game-surface"
+                IsVisible="{Binding IsFilteredEmpty}">
+                <StackPanel
+                    HorizontalAlignment="Center"
+                    Spacing="10">
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        Text="{x:Static spp:Strings.GameAccelerator_MyGames_NoMatchTitle}"
+                        Theme="{StaticResource SubtitleTextBlockStyle}" />
+                    <TextBlock
+                        MaxWidth="420"
+                        HorizontalAlignment="Center"
+                        Classes="game-caption"
+                        Text="{x:Static spp:Strings.GameAccelerator_MyGames_NoMatchDesc}"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap" />
+                    <StackPanel
+                        Margin="0,4,0,0"
+                        HorizontalAlignment="Center"
+                        Orientation="Horizontal"
+                        Spacing="8">
+                        <Button
+                            Command="{Binding ClearFilterCommand}"
+                            Content="{x:Static spp:Strings.GameAccelerator_ClearFilter}" />
+                        <Button
+                            Classes="accent"
+                            Command="{Binding SearchCurrentQueryInLibraryCommand}"
+                            Content="{x:Static spp:Strings.GameAccelerator_MyGames_SearchInLibrary}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 6. Completely Empty State -->
+            <Border
+                Padding="24,36"
+                Classes="game-surface"
+                IsVisible="{Binding IsCompletelyEmpty}">
+                <StackPanel
+                    HorizontalAlignment="Center"
+                    Spacing="10">
+                    <Border
+                        Width="52"
+                        Height="52"
+                        HorizontalAlignment="Center"
+                        Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                        CornerRadius="14">
+                        <ui:FAFontIcon
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            FontFamily="{StaticResource SymbolThemeFontFamily}"
+                            FontSize="22"
+                            Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                            Glyph="{StaticResource SpeedHigh}" />
+                    </Border>
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        Text="{x:Static spp:Strings.GameAccelerator_MyGames_EmptyTitle}"
+                        Theme="{StaticResource SubtitleTextBlockStyle}" />
+                    <TextBlock
+                        MaxWidth="420"
+                        HorizontalAlignment="Center"
+                        Classes="game-caption"
+                        Text="{x:Static spp:Strings.GameAccelerator_MyGames_EmptyDesc}"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap" />
+                    <Button
+                        Margin="0,4,0,0"
+                        Padding="14,6"
+                        HorizontalAlignment="Center"
+                        Classes="accent"
+                        Command="{Binding OpenGameLibraryCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ui:FASymbolIcon FontSize="14" Symbol="Add" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontWeight="SemiBold"
+                                Text="{x:Static spp:Strings.GameAccelerator_MyGames_AddFromLibrary}" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Quick-add popular games when available -->
+                    <WrapPanel
+                        Margin="0,6,0,0"
+                        HorizontalAlignment="Center"
+                        IsVisible="{Binding HasQuickPickHotGames}"
+                        ItemSpacing="6"
+                        LineSpacing="6">
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Classes="game-caption"
+                            Text="{x:Static spp:Strings.GameAccelerator_MyGames_QuickPickLabel}" />
+                        <ItemsControl ItemsSource="{Binding QuickPickHotGames}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel ItemSpacing="6" LineSpacing="6" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="spp:XunYouGame">
+                                    <Button
+                                        MinHeight="26"
+                                        Padding="8,3"
+                                        Command="{Binding $parent[spp:GameAcceleratorTabView].((spp:GameAcceleratorPageViewModel)DataContext).QuickAddHotGameCommand}"
+                                        CommandParameter="{Binding}"
+                                        FontSize="12">
+                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <ui:FASymbolIcon FontSize="11" Symbol="Add" />
+                                            <TextBlock
+                                                MaxWidth="160"
+                                                VerticalAlignment="Center"
+                                                Text="{Binding Name}"
+                                                TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

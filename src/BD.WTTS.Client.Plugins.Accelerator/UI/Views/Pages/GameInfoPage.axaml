@@ -2,204 +2,349 @@
     x:Class="BD.WTTS.UI.Views.Pages.GameInfoPage"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:s="https://steampp.net/services"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:spp="https://steampp.net/ui"
     xmlns:ui="using:FluentAvalonia.UI.Controls"
-    d:DesignHeight="450"
-    d:DesignWidth="800"
+    d:DesignHeight="460"
+    d:DesignWidth="680"
+    x:CompileBindings="True"
     x:DataType="spp:GameInfoPageViewModel"
     mc:Ignorable="d">
-    <Grid RowDefinitions="Auto,*,Auto">
-        <WrapPanel Orientation="Horizontal" ItemSpacing="5">
-            <Button
-                Width="36"
-                Height="36"
-                VerticalAlignment="Center"
-                Command="{Binding BackSelectArea}"
-                Content="&#xF0D5;"
-                FontFamily="{DynamicResource SymbolThemeFontFamily}"
-                FontSize="14"
-                IsVisible="{Binding IsShowSelectServerUI}" />
-            <TextBlock VerticalAlignment="Center" Text="{Binding XunYouGame.SelectedArea.Name}" />
+    <UserControl.Styles>
+        <Style Selector="Border.picker-card">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+        </Style>
+        <Style Selector="TextBlock.picker-caption">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="Theme" Value="{StaticResource CaptionTextBlockStyle}" />
+        </Style>
+        <Style Selector="Border.picker-pane-header">
+            <Setter Property="Background" Value="{DynamicResource LayerFillColorAltBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Padding" Value="10,7" />
+        </Style>
+
+        <!-- Single-Pane Full-Width Regions by Default; Two-Pane Split Only When Selected Region Has Selectable Nodes -->
+        <Style Selector="Border#AreasPane">
+            <Setter Property="(Grid.Column)" Value="0" />
+            <Setter Property="(Grid.ColumnSpan)" Value="2" />
+        </Style>
+        <Style Selector="Grid.has-servers Border#AreasPane">
+            <Setter Property="(Grid.ColumnSpan)" Value="1" />
+        </Style>
+
+        <!-- Area Card Item (Flows into Multi-Column Grid when Full-Width, 1-Column Rail when Split) -->
+        <Style Selector="ListBox.area-list ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0,0,6,6" />
+            <Setter Property="Width" Value="194" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Panel>
+                        <Border
+                            Name="Root"
+                            Padding="12,9"
+                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{StaticResource ControlCornerRadius}">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+                                <ui:FASymbolIcon
+                                    Name="SelectedCheck"
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    FontSize="12"
+                                    Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                    IsVisible="False"
+                                    Symbol="Checkmark" />
+                            </Grid>
+                        </Border>
+                        <Rectangle
+                            Name="SelectionIndicator"
+                            Width="3"
+                            Height="16"
+                            Margin="2,0,0,0"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Center"
+                            Fill="{DynamicResource AccentFillColorDefaultBrush}"
+                            IsVisible="False"
+                            RadiusX="2"
+                            RadiusY="2" />
+                    </Panel>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ListBox.area-list ListBoxItem:pointerover /template/ Border#Root">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlElevationBorderBrush}" />
+        </Style>
+        <Style Selector="ListBox.area-list ListBoxItem:selected /template/ Border#Root">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+        </Style>
+        <Style Selector="ListBox.area-list ListBoxItem:selected /template/ Rectangle#SelectionIndicator">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="ListBox.area-list ListBoxItem:selected /template/ ui|FASymbolIcon#SelectedCheck">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+
+        <!-- Server Card ListBox Item -->
+        <Style Selector="ListBox.server-list ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0,0,6,6" />
+            <Setter Property="MinWidth" Value="180" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border
+                        Name="Root"
+                        Padding="10,9"
+                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource ControlCornerRadius}">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+                            <ui:FASymbolIcon
+                                Name="SelectedCheck"
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                FontSize="13"
+                                Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                IsVisible="False"
+                                Symbol="Checkmark" />
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ListBox.server-list ListBoxItem:pointerover /template/ Border#Root">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlElevationBorderBrush}" />
+        </Style>
+        <Style Selector="ListBox.server-list ListBoxItem:selected /template/ Border#Root">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+        </Style>
+        <Style Selector="ListBox.server-list ListBoxItem:selected /template/ ui|FASymbolIcon#SelectedCheck">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid
+        Margin="6,2,6,4"
+        RowDefinitions="Auto,Auto,*,Auto"
+        RowSpacing="8">
+        <!-- Game Header Summary -->
+        <Border Padding="10,8" Classes="picker-card">
+            <Grid ColumnDefinitions="36,*" ColumnSpacing="10">
+                <Border
+                    Width="36"
+                    Height="36"
+                    Background="{DynamicResource LayerFillColorAltBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    ClipToBounds="True"
+                    CornerRadius="7">
+                    <spp:Image2
+                        DecodeWidth="36"
+                        FallbackSource="avares://BD.WTTS.Client.Plugins.Accelerator/UI/Assets/defaultBackground.png"
+                        RenderOptions.BitmapInterpolationMode="HighQuality"
+                        Source="{Binding XunYouGame.BestIconUrl}"
+                        Stretch="UniformToFill" />
+                </Border>
+
+                <StackPanel
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Spacing="2">
+                    <TextBlock
+                        Text="{Binding XunYouGame.Name}"
+                        TextTrimming="CharacterEllipsis"
+                        Theme="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock
+                        Classes="picker-caption"
+                        Text="{Binding SelectionSummaryText}"
+                        TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Area / Server Filter Box -->
+        <TextBox
+            Grid.Row="1"
+            PlaceholderText="{x:Static spp:Strings.GameAccelerator_AreaPicker_SearchPlaceholder}"
+            Text="{Binding SearchText, Mode=TwoWay}">
+            <TextBox.InnerRightContent>
+                <Button
+                    Padding="6,2"
+                    Command="{Binding ClearSearchCommand}"
+                    IsVisible="{Binding HasSearchText}"
+                    Theme="{StaticResource TransparentButton}">
+                    <ui:FASymbolIcon FontSize="11" Symbol="Cancel" />
+                </Button>
+            </TextBox.InnerRightContent>
+        </TextBox>
+
+        <!-- Adaptive Regions Pane (+ Optional Nodes Pane ONLY When Nodes Exist) -->
+        <Grid
+            Name="PickerSplitGrid"
+            Grid.Row="2"
+            Classes.has-servers="{Binding ShowServersPane}"
+            ColumnDefinitions="224,*">
+            <!-- Regions (Areas) Pane -->
+            <Border
+                Name="AreasPane"
+                Classes="picker-card"
+                ClipToBounds="True">
+                <Grid RowDefinitions="Auto,*">
+                    <Border Classes="picker-pane-header">
+                        <TextBlock
+                            Classes="picker-caption"
+                            FontWeight="SemiBold"
+                            Text="{x:Static spp:Strings.GameAccelerator_AreaPicker_AreasHeader}" />
+                    </Border>
+                    <Panel Grid.Row="1">
+                        <ScrollViewer
+                            HorizontalScrollBarVisibility="Disabled"
+                            IsVisible="{Binding HasFilteredAreas}"
+                            VerticalScrollBarVisibility="Auto">
+                            <ListBox
+                                Padding="8,8,2,2"
+                                Background="Transparent"
+                                Classes="area-list"
+                                ItemsSource="{Binding FilteredAreas}"
+                                SelectedItem="{Binding SelectedArea, Mode=TwoWay}">
+                                <ListBox.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ListBox.ItemsPanel>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="spp:XunYouGameArea">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                            <TextBlock
+                                                VerticalAlignment="Center"
+                                                Text="{Binding Name}"
+                                                TextTrimming="CharacterEllipsis"
+                                                ToolTip.Tip="{Binding Name}" />
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                VerticalAlignment="Center"
+                                                Classes="picker-caption"
+                                                IsVisible="{Binding !!Servers?.Count, FallbackValue=False}"
+                                                Text="{Binding Servers?.Count}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </ScrollViewer>
+
+                        <TextBlock
+                            Margin="12"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Classes="picker-caption"
+                            IsVisible="{Binding !HasFilteredAreas}"
+                            Text="{x:Static spp:Strings.GameAccelerator_AreaPicker_NoMatch}"
+                            TextAlignment="Center"
+                            TextWrapping="Wrap" />
+                    </Panel>
+                </Grid>
+            </Border>
+
+            <!-- Nodes (Servers) Pane — Visible ONLY When the Selected Area Has Selectable Servers -->
+            <Border
+                Name="ServersPane"
+                Grid.Column="1"
+                Margin="10,0,0,0"
+                Classes="picker-card"
+                ClipToBounds="True"
+                IsVisible="{Binding ShowServersPane}">
+                <Grid RowDefinitions="Auto,*">
+                    <Border Classes="picker-pane-header">
+                        <TextBlock
+                            Classes="picker-caption"
+                            FontWeight="SemiBold"
+                            Text="{Binding ServersHeaderText}" />
+                    </Border>
+                    <Panel Grid.Row="1">
+                        <ScrollViewer
+                            HorizontalScrollBarVisibility="Disabled"
+                            IsVisible="{Binding HasFilteredServers}"
+                            VerticalScrollBarVisibility="Auto">
+                            <ListBox
+                                Padding="8,8,2,2"
+                                Background="Transparent"
+                                Classes="server-list"
+                                ItemsSource="{Binding FilteredServers}"
+                                SelectedItem="{Binding SelectedServer, Mode=TwoWay}">
+                                <ListBox.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ListBox.ItemsPanel>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="spp:XunYouGameServer">
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            Text="{Binding Name}"
+                                            TextTrimming="CharacterEllipsis"
+                                            TextWrapping="Wrap"
+                                            ToolTip.Tip="{Binding Name}" />
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </ScrollViewer>
+
+                        <TextBlock
+                            Margin="16"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Classes="picker-caption"
+                            IsVisible="{Binding ShowEmptyServersSearch}"
+                            Text="{x:Static spp:Strings.GameAccelerator_AreaPicker_NoMatch}"
+                            TextAlignment="Center"
+                            TextWrapping="Wrap" />
+                    </Panel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Optional Inline Footer Fallback (Hidden when hosted inside TaskDialogEx with native buttons) -->
+        <Grid
+            Grid.Row="3"
+            ColumnDefinitions="*,Auto"
+            ColumnSpacing="8"
+            IsVisible="{Binding ShowInlineActions}">
             <TextBlock
                 VerticalAlignment="Center"
-                IsVisible="{Binding !!XunYouGame.SelectedServer}"
-                Text="{Binding XunYouGame.SelectedServer.Name, StringFormat={}/ {0}}" />
-        </WrapPanel>
-        <!--<TabControl Grid.Row="1">
-            <TabItem Header="区服">-->
-        <ScrollViewer Grid.Row="1" Padding="0,10" HorizontalScrollBarVisibility="Disabled">
-            <Panel>
-                <ListBox
-                    IsVisible="{Binding !IsShowSelectServerUI}"
-                    ItemsSource="{Binding XunYouGame.GameInfo.Areas}"
-                    SelectedItem="{Binding XunYouGame.SelectedArea}">
-                    <ListBox.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <WrapPanel />
-                        </ItemsPanelTemplate>
-                    </ListBox.ItemsPanel>
-
-                    <ListBox.Styles>
-                        <Style Selector="ListBoxItem">
-                            <Setter Property="Width" Value="150" />
-                            <Setter Property="Height" Value="60" />
-                            <Setter Property="MinWidth" Value="0" />
-                            <Setter Property="Cursor" Value="Hand" />
-                            <Setter Property="Margin" Value="5 5 0 0" />
-                            <Setter Property="Template">
-                                <ControlTemplate x:DataType="spp:XunYouGameArea">
-                                    <Panel>
-                                        <Border
-                                            Name="Root"
-                                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="{StaticResource ControlCornerRadius}">
-                                            <TextBlock
-                                                HorizontalAlignment="Center"
-                                                VerticalAlignment="Center"
-                                                MaxLines="2"
-                                                Text="{Binding Name}"
-                                                TextAlignment="Center"
-                                                TextWrapping="WrapWithOverflow" />
-                                        </Border>
-                                        <!--<ui:FASymbolIcon Symbol="Righ"/>-->
-                                        <Rectangle
-                                            Name="SelectionIndicator"
-                                            Width="3"
-                                            Height="16"
-                                            Margin="2,0,0,0"
-                                            HorizontalAlignment="Left"
-                                            VerticalAlignment="Center"
-                                            Fill="{DynamicResource AccentFillColorDefaultBrush}"
-                                            RadiusX="2"
-                                            RadiusY="2"
-                                            UseLayoutRounding="False" />
-                                    </Panel>
-                                </ControlTemplate>
-                            </Setter>
-                        </Style>
-
-                        <Style Selector="ListBoxItem /template/ Rectangle#SelectionIndicator">
-                            <Setter Property="IsVisible" Value="False" />
-                        </Style>
-                        <Style Selector="ListBoxItem:pointerover /template/ Border#Root">
-                            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorSecondaryBrush}" />
-                        </Style>
-
-                        <Style Selector="ListBoxItem:selected /template/ Border#Root">
-                            <Setter Property="Background" Value="{DynamicResource SystemFillColorAttentionBrush}" />
-                        </Style>
-                        <Style Selector="ListBoxItem:selected /template/ Rectangle#SelectionIndicator">
-                            <Setter Property="IsVisible" Value="True" />
-                        </Style>
-                    </ListBox.Styles>
-                </ListBox>
-
-                <ListBox
-                    IsVisible="{Binding IsShowSelectServerUI}"
-                    ItemsSource="{Binding XunYouGame.SelectedArea.Servers}"
-                    SelectedItem="{Binding XunYouGame.SelectedServer}">
-                    <ListBox.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <WrapPanel />
-                        </ItemsPanelTemplate>
-                    </ListBox.ItemsPanel>
-
-                    <ListBox.Styles>
-                        <Style Selector="ListBoxItem">
-                            <Setter Property="Width" Value="150" />
-                            <Setter Property="Height" Value="60" />
-                            <Setter Property="MinWidth" Value="0" />
-                            <Setter Property="Cursor" Value="Hand" />
-                            <Setter Property="Margin" Value="5 5 0 0" />
-                            <Setter Property="Template">
-                                <ControlTemplate x:DataType="spp:XunYouGameServer">
-                                    <Panel>
-                                        <Border
-                                            Name="Root"
-                                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="{StaticResource ControlCornerRadius}">
-                                            <TextBlock
-                                                HorizontalAlignment="Center"
-                                                VerticalAlignment="Center"
-                                                MaxLines="2"
-                                                Text="{Binding Name}"
-                                                TextAlignment="Center"
-                                                TextWrapping="WrapWithOverflow" />
-                                        </Border>
-
-                                        <Rectangle
-                                            Name="SelectionIndicator"
-                                            Width="3"
-                                            Height="16"
-                                            Margin="2,0,0,0"
-                                            HorizontalAlignment="Left"
-                                            VerticalAlignment="Center"
-                                            Fill="{DynamicResource AccentFillColorDefaultBrush}"
-                                            RadiusX="2"
-                                            RadiusY="2"
-                                            UseLayoutRounding="False" />
-                                    </Panel>
-                                </ControlTemplate>
-                            </Setter>
-                        </Style>
-
-                        <Style Selector="ListBoxItem /template/ Rectangle#SelectionIndicator">
-                            <Setter Property="IsVisible" Value="False" />
-                        </Style>
-                        <Style Selector="ListBoxItem:pointerover /template/ Border#Root">
-                            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorSecondaryBrush}" />
-                        </Style>
-
-                        <Style Selector="ListBoxItem:selected /template/ Border#Root">
-                            <Setter Property="Background" Value="{DynamicResource SystemFillColorAttentionBrush}" />
-                        </Style>
-                        <Style Selector="ListBoxItem:selected /template/ Rectangle#SelectionIndicator">
-                            <Setter Property="IsVisible" Value="True" />
-                        </Style>
-                    </ListBox.Styles>
-                </ListBox>
-            </Panel>
-        </ScrollViewer>
-        <!--</TabItem>
-            <TabItem Header="节点">
-                <ScrollViewer>
-                    <DataGrid IsReadOnly="False" ItemsSource="{Binding XunYouGame.SelectedArea.Servers}">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn
-                                Width="3*"
-                                x:DataType="spp:XunYouGameServer"
-                                Binding="{Binding Name}"
-                                Header="节点"
-                                IsReadOnly="True" />
-                            <DataGridTextColumn
-                                Width="*"
-                                x:DataType="spp:XunYouGameServer"
-                                Binding="{Binding Id}"
-                                CanUserSort="True"
-                                Header="延迟"
-                                IsReadOnly="True"
-                                SortMemberPath="Extra" />
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </ScrollViewer>
-            </TabItem>
-        </TabControl>-->
-
-        <Button
-            Grid.Row="2"
-            MaxWidth="180"
-            Height="42"
-            Margin="0,16"
-            HorizontalAlignment="Stretch"
-            HorizontalContentAlignment="Center"
-            Classes="accent"
-            Command="{Binding ImmediatelyAccelerate}"
-            Content="{x:Static spp:Strings.L10nAccel_071}"
-            FontSize="14" />
+                Classes="picker-caption"
+                Text="{Binding SelectionSummaryText}"
+                TextTrimming="CharacterEllipsis" />
+            <StackPanel
+                Grid.Column="1"
+                Orientation="Horizontal"
+                Spacing="6">
+                <Button
+                    Command="{Binding SaveOnlyCommand}"
+                    Content="{x:Static spp:Strings.GameAccelerator_AreaPicker_SaveOnly}"
+                    IsEnabled="{Binding CanConfirm}"
+                    IsVisible="{Binding AllowSaveOnly}" />
+                <Button
+                    Classes="accent"
+                    Command="{Binding ImmediatelyAccelerateCommand}"
+                    Content="{x:Static spp:Strings.GameAccelerator_AreaPicker_ConfirmAccelerate}"
+                    IsEnabled="{Binding CanConfirm}" />
+            </StackPanel>
+        </Grid>
     </Grid>
 </UserControl>

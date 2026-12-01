@@ -109,17 +109,13 @@
         <spp:ContentLoader.GestureRecognizers>
             <ScrollGestureRecognizer CanHorizontallyScroll="True" CanVerticallyScroll="True" />
         </spp:ContentLoader.GestureRecognizers>
-        <ItemsRepeater x:Name="BotListRepeater" ItemsSource="{Binding SteamBots}">
-            <ItemsRepeater.Layout>
-                <UniformGridLayout
-                    ItemsJustification="Start"
-                    ItemsStretch="Uniform"
-                    MinColumnSpacing="10"
-                    MinItemHeight="120"
-                    MinItemWidth="300"
-                    MinRowSpacing="10" />
-            </ItemsRepeater.Layout>
-            <ItemsRepeater.ItemTemplate>
+        <ItemsControl x:Name="BotListRepeater" ClipToBounds="True" KeyboardNavigation.TabNavigation="Once" ItemsSource="{Binding SteamBots}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <spp:ResponsiveCardPanel MinItemWidth="300" MinItemHeight="120" Spacing="10" PreserveAspectRatio="True" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="spp:BotViewModel">
                     <!--  Classes.Vertical="{Binding Path=Value, Mode=OneWay, Source={x:Static ms:GameLibrarySettings.GameLibraryLayoutType}, Converter={StaticResource EnumEqualValueConverter}, ConverterParameter={x:Static spp:GridLayoutType.Grid}}"  -->
                     <spp:AppItem
@@ -224,7 +220,7 @@
                         </spp:AppItem.Image>
                     </spp:AppItem>
                 </DataTemplate>
-            </ItemsRepeater.ItemTemplate>
-        </ItemsRepeater>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
     </spp:ContentLoader>
 </spp:PageBase>

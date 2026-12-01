@@ -78,6 +78,7 @@
 	<ItemGroup>
 		<PackageReference Include="ReactiveUI.SourceGenerators" PrivateAssets="all" />
 		<Using Include="ReactiveUI.SourceGenerators" />
+		<InternalsVisibleTo Include="BD.WTTS.UnitTest" />
 	</ItemGroup>
 
 	<ItemGroup>

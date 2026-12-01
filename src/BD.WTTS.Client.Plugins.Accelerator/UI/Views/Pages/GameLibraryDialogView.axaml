@@ -1,0 +1,283 @@
+<UserControl
+    x:Class="BD.WTTS.UI.Views.Pages.GameLibraryDialogView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:spp="https://steampp.net/ui"
+    xmlns:ui="using:FluentAvalonia.UI.Controls"
+    d:DesignHeight="480"
+    d:DesignWidth="700"
+    x:CompileBindings="True"
+    x:DataType="spp:GameLibraryDialogViewModel"
+    mc:Ignorable="d">
+    <UserControl.Styles>
+        <Style Selector="Border.library-card">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+            <Setter Property="Padding" Value="10,8" />
+        </Style>
+        <Style Selector="Border.library-card.library-row:pointerover">
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlElevationBorderBrush}" />
+        </Style>
+        <Style Selector="TextBlock.library-caption">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="Theme" Value="{StaticResource CaptionTextBlockStyle}" />
+        </Style>
+        <Style Selector="Border.library-badge">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="6,1" />
+        </Style>
+        <Style Selector="Border.library-badge.added">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorSuccessBackgroundBrush}" />
+        </Style>
+        <Style Selector="Border.library-badge.added TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        </Style>
+        <Style Selector="Border.library-badge.hot">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCautionBackgroundBrush}" />
+        </Style>
+        <Style Selector="Border.library-badge.hot TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+        </Style>
+
+        <Style Selector="TabStrip#LibraryCategoryTabs">
+            <Setter Property="(Grid.Column)" Value="1" />
+        </Style>
+        <ContainerQuery Name="libraryToolbar" Query="max-width:560">
+            <Style Selector="TabStrip#LibraryCategoryTabs">
+                <Setter Property="(Grid.Row)" Value="1" />
+                <Setter Property="(Grid.Column)" Value="0" />
+                <Setter Property="(Grid.ColumnSpan)" Value="3" />
+                <Setter Property="HorizontalAlignment" Value="Left" />
+                <Setter Property="Margin" Value="0,6,0,0" />
+            </Style>
+        </ContainerQuery>
+    </UserControl.Styles>
+
+    <Grid
+        Margin="6,2,6,4"
+        RowDefinitions="Auto,*"
+        RowSpacing="8">
+        <!-- Compact Search, Category Tabs, Refresh & Hide Added -->
+        <Border
+            Padding="10,8"
+            Classes="library-card"
+            Container.Name="libraryToolbar"
+            Container.Sizing="Width">
+            <StackPanel Spacing="6">
+                <Grid
+                    ColumnDefinitions="*,Auto,Auto"
+                    ColumnSpacing="8"
+                    RowDefinitions="Auto,Auto">
+                    <TextBox
+                        PlaceholderText="{x:Static spp:Strings.GameAccelerator_SearchLibraryPlaceholder}"
+                        Text="{Binding SearchText, Mode=TwoWay}">
+                        <TextBox.InnerRightContent>
+                            <Button
+                                Padding="6,2"
+                                Command="{Binding ClearSearchCommand}"
+                                IsVisible="{Binding HasSearchText}"
+                                Theme="{StaticResource TransparentButton}">
+                                <ui:FASymbolIcon FontSize="11" Symbol="Cancel" />
+                            </Button>
+                        </TextBox.InnerRightContent>
+                    </TextBox>
+
+                    <TabStrip
+                        Name="LibraryCategoryTabs"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource ControlOnImageFillColorDefaultBrush}"
+                        CornerRadius="{StaticResource ControlCornerRadius}"
+                        ItemContainerTheme="{StaticResource TabItemStyle}"
+                        SelectedIndex="{Binding SelectedCategoryIndex, Mode=TwoWay}"
+                        Theme="{StaticResource TabStripStyle}">
+                        <TabStripItem Content="{x:Static spp:Strings.GameAccelerator_Library_Hot}" />
+                        <TabStripItem Content="{x:Static spp:Strings.GameAccelerator_Library_All}" />
+                    </TabStrip>
+
+                    <Button
+                        Grid.Column="2"
+                        Padding="8,5"
+                        VerticalAlignment="Center"
+                        Command="{Binding RefreshCommand}"
+                        IsEnabled="{Binding !IsLoading}"
+                        Theme="{StaticResource TransparentButton}"
+                        ToolTip.Tip="{x:Static spp:Strings.Refresh}">
+                        <ui:FASymbolIcon FontSize="14" Symbol="Refresh" />
+                    </Button>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        Classes="library-caption"
+                        Text="{Binding CountSummary}" />
+
+                    <CheckBox
+                        Grid.Column="1"
+                        MinHeight="0"
+                        VerticalAlignment="Center"
+                        Content="{x:Static spp:Strings.GameAccelerator_Library_HideAdded}"
+                        FontSize="12"
+                        IsChecked="{Binding HideAdded, Mode=TwoWay}" />
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Virtualized Game Catalog -->
+        <Grid Grid.Row="1" RowDefinitions="Auto,*">
+            <ProgressBar
+                Margin="0,0,0,6"
+                IsIndeterminate="True"
+                IsVisible="{Binding IsLoading}" />
+
+            <ScrollViewer
+                Grid.Row="1"
+                HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,0,4,0" Spacing="8">
+                    <ItemsRepeater
+                        IsVisible="{Binding HasFilteredItems}"
+                        ItemsSource="{Binding FilteredItems}">
+                        <ItemsRepeater.Layout>
+                            <UniformGridLayout
+                                ItemsStretch="Fill"
+                                MinColumnSpacing="7"
+                                MinItemHeight="62"
+                                MinItemWidth="295"
+                                MinRowSpacing="7" />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="spp:GameLibraryItemViewModel">
+                                <Border Classes="library-card library-row">
+                                    <Grid ColumnDefinitions="38,*,Auto" ColumnSpacing="10">
+                                        <Border
+                                            Width="38"
+                                            Height="38"
+                                            VerticalAlignment="Center"
+                                            Background="{DynamicResource LayerFillColorAltBrush}"
+                                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                            BorderThickness="1"
+                                            ClipToBounds="True"
+                                            CornerRadius="8">
+                                            <spp:Image2
+                                                DecodeWidth="38"
+                                                FallbackSource="avares://BD.WTTS.Client.Plugins.Accelerator/UI/Assets/defaultBackground.png"
+                                                RenderOptions.BitmapInterpolationMode="HighQuality"
+                                                Source="{Binding IconUrl}"
+                                                Stretch="UniformToFill" />
+                                        </Border>
+
+                                        <StackPanel
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            Spacing="3">
+                                            <TextBlock
+                                                FontSize="13"
+                                                FontWeight="SemiBold"
+                                                MaxLines="1"
+                                                Text="{Binding Name}"
+                                                TextTrimming="CharacterEllipsis"
+                                                ToolTip.Tip="{Binding Name}" />
+                                            <WrapPanel
+                                                VerticalAlignment="Center"
+                                                ItemSpacing="5"
+                                                LineSpacing="3">
+                                                <Border
+                                                    Classes="library-badge hot"
+                                                    IsVisible="{Binding IsHot}">
+                                                    <TextBlock
+                                                        FontSize="10.5"
+                                                        FontWeight="SemiBold"
+                                                        Text="{x:Static spp:Strings.GameAccelerator_Library_TagHot}" />
+                                                </Border>
+                                                <Border
+                                                    Classes="library-badge added"
+                                                    IsVisible="{Binding IsAdded}">
+                                                    <TextBlock
+                                                        FontSize="10.5"
+                                                        FontWeight="SemiBold"
+                                                        Text="{x:Static spp:Strings.GameAccelerator_Library_Added}" />
+                                                </Border>
+                                            </WrapPanel>
+                                        </StackPanel>
+
+                                        <StackPanel
+                                            Grid.Column="2"
+                                            VerticalAlignment="Center"
+                                            Orientation="Horizontal"
+                                            Spacing="5">
+                                            <Button
+                                                MinHeight="28"
+                                                Padding="9,3"
+                                                Classes="accent"
+                                                Command="{Binding $parent[spp:GameLibraryDialogView].((spp:GameLibraryDialogViewModel)DataContext).AddGameCommand}"
+                                                CommandParameter="{Binding}"
+                                                IsVisible="{Binding IsNotAdded}">
+                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                    <ui:FASymbolIcon FontSize="11" Symbol="Add" />
+                                                    <TextBlock
+                                                        VerticalAlignment="Center"
+                                                        FontSize="12"
+                                                        FontWeight="SemiBold"
+                                                        Text="{x:Static spp:Strings.GameAccelerator_Library_Add}" />
+                                                </StackPanel>
+                                            </Button>
+
+                                            <Button
+                                                Width="28"
+                                                Height="28"
+                                                Padding="0"
+                                                Command="{Binding $parent[spp:GameLibraryDialogView].((spp:GameLibraryDialogViewModel)DataContext).AddAndAccelerateCommand}"
+                                                CommandParameter="{Binding}"
+                                                IsVisible="{Binding IsNotAdded}"
+                                                ToolTip.Tip="{x:Static spp:Strings.GameAccelerator_Library_AddAndAccelerate}">
+                                                <ui:FAFontIcon
+                                                    FontFamily="{StaticResource SymbolThemeFontFamily}"
+                                                    FontSize="13"
+                                                    Glyph="{StaticResource SpeedHigh}" />
+                                            </Button>
+
+                                            <Button
+                                                MinHeight="28"
+                                                Padding="9,3"
+                                                Command="{Binding $parent[spp:GameLibraryDialogView].((spp:GameLibraryDialogViewModel)DataContext).AddAndAccelerateCommand}"
+                                                CommandParameter="{Binding}"
+                                                Content="{x:Static spp:Strings.GameAccelerator_ImmediatelyAccelerate}"
+                                                FontSize="12"
+                                                IsVisible="{Binding IsAdded}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+
+                    <!-- Empty State -->
+                    <Border
+                        Padding="20,28"
+                        Classes="library-card"
+                        IsVisible="{Binding IsEmpty}">
+                        <StackPanel HorizontalAlignment="Center" Spacing="6">
+                            <TextBlock
+                                HorizontalAlignment="Center"
+                                Text="{x:Static spp:Strings.GameAccelerator_Library_EmptySearch}"
+                                Theme="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock
+                                HorizontalAlignment="Center"
+                                Classes="library-caption"
+                                Text="{x:Static spp:Strings.GameAccelerator_Library_EmptySearchHint}"
+                                TextAlignment="Center"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>

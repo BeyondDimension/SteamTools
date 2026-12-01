@@ -5809,4 +5809,50 @@
   <data name="GameList_CopyName" xml:space="preserve"><value>复制名称</value></data>
   <data name="GameList_CopyAllLocalizedNames" xml:space="preserve"><value>复制全部</value></data>
   <data name="GameList_DefaultName" xml:space="preserve"><value>默认名称</value></data>
+  <data name="GameAccelerator_AddGame" xml:space="preserve"><value>添加游戏</value></data>
+  <data name="GameAccelerator_AddGameSubtitle" xml:space="preserve"><value>浏览热门、Steam 或全量游戏库，点击添加后再决定是否加速</value></data>
+  <data name="GameAccelerator_SearchMyGamesPlaceholder" xml:space="preserve"><value>搜索我的游戏（支持名称或拼音）...</value></data>
+  <data name="GameAccelerator_SearchLibraryPlaceholder" xml:space="preserve"><value>搜索全库游戏名称或拼音首字母...</value></data>
+  <data name="GameAccelerator_Filter_All" xml:space="preserve"><value>全部</value></data>
+  <data name="GameAccelerator_Filter_Recent" xml:space="preserve"><value>最近加速</value></data>
+  <data name="GameAccelerator_View_Card" xml:space="preserve"><value>卡片</value></data>
+  <data name="GameAccelerator_View_List" xml:space="preserve"><value>列表</value></data>
+  <data name="GameAccelerator_Library_Hot" xml:space="preserve"><value>热门游戏</value></data>
+  <data name="GameAccelerator_Library_Steam" xml:space="preserve"><value>Steam 游戏</value></data>
+  <data name="GameAccelerator_Library_All" xml:space="preserve"><value>全部游戏库</value></data>
+  <data name="GameAccelerator_Library_HideAdded" xml:space="preserve"><value>仅看未添加</value></data>
+  <data name="GameAccelerator_Library_Add" xml:space="preserve"><value>添加</value></data>
+  <data name="GameAccelerator_Library_Added" xml:space="preserve"><value>已添加</value></data>
+  <data name="GameAccelerator_Library_AddAndAccelerate" xml:space="preserve"><value>添加并加速</value></data>
+  <data name="GameAccelerator_Library_CountFormat" xml:space="preserve"><value>当前显示 {0} 款 · 共 {1} 款 · 已添加 {2} 款</value></data>
+  <data name="GameAccelerator_Library_EmptySearch" xml:space="preserve"><value>没有找到匹配的游戏</value></data>
+  <data name="GameAccelerator_Library_EmptySearchHint" xml:space="preserve"><value>可切换「全部游戏库」或更换关键词与拼音首字母重试。</value></data>
+  <data name="GameAccelerator_Library_TagHot" xml:space="preserve"><value>热门</value></data>
+  <data name="GameAccelerator_Library_TagSteam" xml:space="preserve"><value>Steam</value></data>
+  <data name="GameAccelerator_MyGames_SummaryFormat" xml:space="preserve"><value>我的游戏 · 共 {0} 款</value></data>
+  <data name="GameAccelerator_MyGames_SearchSummaryFormat" xml:space="preserve"><value>搜索「{0}」找到 {1} / {2} 款</value></data>
+  <data name="GameAccelerator_MyGames_EmptyTitle" xml:space="preserve"><value>还没有添加任何加速游戏</value></data>
+  <data name="GameAccelerator_MyGames_EmptyDesc" xml:space="preserve"><value>从游戏库中挑选你常玩的 Steam 或热门联机游戏，添加后即可选择区服并一键加速。</value></data>
+  <data name="GameAccelerator_MyGames_AddFromLibrary" xml:space="preserve"><value>从游戏库添加游戏</value></data>
+  <data name="GameAccelerator_MyGames_QuickPickLabel" xml:space="preserve"><value>热门快速添加：</value></data>
+  <data name="GameAccelerator_MyGames_NoMatchTitle" xml:space="preserve"><value>我的游戏中没有匹配项</value></data>
+  <data name="GameAccelerator_MyGames_NoMatchDesc" xml:space="preserve"><value>你可以清空筛选条件，或直接前往全量游戏库搜索并添加该游戏。</value></data>
+  <data name="GameAccelerator_MyGames_SearchInLibrary" xml:space="preserve"><value>去游戏库搜索</value></data>
+  <data name="GameAccelerator_ClearFilter" xml:space="preserve"><value>清空筛选</value></data>
+  <data name="GameAccelerator_AreaButton" xml:space="preserve"><value>区服</value></data>
+  <data name="GameAccelerator_AreaNotSelected" xml:space="preserve"><value>未选择区服 · 点击配置</value></data>
+  <data name="GameAccelerator_Status_Accelerated" xml:space="preserve"><value>已加速</value></data>
+  <data name="GameAccelerator_Status_Connecting" xml:space="preserve"><value>正在连接加速节点...</value></data>
+  <data name="GameAccelerator_OneClickAccelerate" xml:space="preserve"><value>一键加速</value></data>
+  <data name="GameAccelerator_AreaPicker_SearchPlaceholder" xml:space="preserve"><value>筛选区服或节点名称...</value></data>
+  <data name="GameAccelerator_AreaPicker_AreasHeader" xml:space="preserve"><value>区服</value></data>
+  <data name="GameAccelerator_AreaPicker_ServersHeader" xml:space="preserve"><value>加速节点</value></data>
+  <data name="GameAccelerator_AreaPicker_ServersCountFormat" xml:space="preserve"><value>{0} · 可选节点 ({1})</value></data>
+  <data name="GameAccelerator_AreaPicker_SelectedFormat" xml:space="preserve"><value>已选：{0}</value></data>
+  <data name="GameAccelerator_AreaPicker_NoneSelected" xml:space="preserve"><value>请选择一个区服</value></data>
+  <data name="GameAccelerator_AreaPicker_SaveOnly" xml:space="preserve"><value>仅保存区服</value></data>
+  <data name="GameAccelerator_AreaPicker_ConfirmAccelerate" xml:space="preserve"><value>确认并加速</value></data>
+  <data name="GameAccelerator_AreaPicker_NoServersHint" xml:space="preserve"><value>该区服将自动分配最优节点，无需手动选择子节点。</value></data>
+  <data name="GameAccelerator_AreaSavedToast" xml:space="preserve"><value>已保存加速区服设置</value></data>
+  <data name="GameAccelerator_AreaPicker_NoMatch" xml:space="preserve"><value>没有找到匹配的区服或节点</value></data>
 </root>

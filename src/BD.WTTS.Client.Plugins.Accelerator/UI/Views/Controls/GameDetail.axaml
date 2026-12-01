@@ -3,202 +3,350 @@
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:i="using:Avalonia.Xaml.Interactivity"
-    xmlns:ia="using:Avalonia.Xaml.Interactions.Core"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:s="https://steampp.net/services"
     xmlns:spp="https://steampp.net/ui"
     xmlns:ui="using:FluentAvalonia.UI.Controls"
-    d:DesignHeight="180"
-    d:DesignWidth="600"
+    d:DesignHeight="104"
+    d:DesignWidth="860"
+    x:CompileBindings="True"
     x:DataType="spp:XunYouGameViewModel"
     Background="{x:Null}"
-    ClipToBounds="True"
-    CornerRadius="{StaticResource OverlayCornerRadius}"
     mc:Ignorable="d">
     <spp:GameDetail.Styles>
-        <Style Selector="spp|GameDetail Border.Status">
-            <Setter Property="Padding" Value="8,5" />
-            <Setter Property="Background" Value="#80000000" />
+        <Style Selector="Border.hero-card">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
             <Setter Property="ClipToBounds" Value="True" />
-            <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
         </Style>
+        <Style Selector="Border.hero-card.connecting">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+        </Style>
+
+        <Style Selector="Border.hero-status-pill">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorSuccessBackgroundBrush}" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.hero-status-pill TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        </Style>
+        <Style Selector="Border.hero-status-pill Ellipse">
+            <Setter Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        </Style>
+        <Style Selector="Border.hero-status-pill.connecting">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="Border.hero-status-pill.connecting TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+        </Style>
+
+        <Style Selector="Button.hero-area-pill">
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Button.hero-area-pill:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlElevationBorderBrush}" />
+        </Style>
+
+        <Style Selector="Border.hero-metric">
+            <Setter Property="Background" Value="{DynamicResource LayerFillColorAltBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="MinWidth" Value="78" />
+        </Style>
+        <Style Selector="TextBlock.metric-ping">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+        </Style>
+        <Style Selector="TextBlock.metric-ping.normal-ping">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        </Style>
+
+        <Style Selector="Button.hero-stop-btn">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        </Style>
+        <Style Selector="Button.hero-stop-btn:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+
+        <Style Selector="StackPanel#HeroMetrics">
+            <Setter Property="(Grid.Column)" Value="1" />
+            <Setter Property="(Grid.Row)" Value="0" />
+        </Style>
+        <Style Selector="WrapPanel#HeroActions">
+            <Setter Property="(Grid.Column)" Value="2" />
+            <Setter Property="(Grid.Row)" Value="0" />
+        </Style>
+
+        <ContainerQuery Name="gameHero" Query="max-width:740">
+            <Style Selector="StackPanel#HeroMetrics">
+                <Setter Property="(Grid.Row)" Value="1" />
+                <Setter Property="(Grid.Column)" Value="0" />
+                <Setter Property="HorizontalAlignment" Value="Left" />
+                <Setter Property="Margin" Value="0,8,0,0" />
+            </Style>
+            <Style Selector="WrapPanel#HeroActions">
+                <Setter Property="(Grid.Row)" Value="1" />
+                <Setter Property="(Grid.Column)" Value="1" />
+                <Setter Property="(Grid.ColumnSpan)" Value="2" />
+                <Setter Property="HorizontalAlignment" Value="Right" />
+                <Setter Property="Margin" Value="0,8,0,0" />
+            </Style>
+        </ContainerQuery>
     </spp:GameDetail.Styles>
+
     <spp:GameDetail.ContentTemplate>
         <DataTemplate DataType="spp:XunYouGameViewModel">
-            <Border ClipToBounds="True" CornerRadius="{StaticResource OverlayCornerRadius}">
+            <Border
+                Classes="hero-card"
+                Classes.connecting="{Binding IsAccelerating}"
+                Container.Name="gameHero"
+                Container.Sizing="Width">
                 <Panel>
-                    <Viewbox
-                        Grid.RowSpan="2"
-                        Grid.ColumnSpan="2"
-                        Stretch="UniformToFill">
-                        <spp:Image2
-                            Classes="Scale"
-                            DecodeWidth="800"
-                            FallbackSource="avares://BD.WTTS.Client.Plugins.Accelerator/UI/Assets/defaultBackground.png"
-                            Source="{Binding PicInfo.Large.Url}" />
-                    </Viewbox>
-
+                    <!-- Tasteful Right-Aligned Faded Cover Backdrop -->
                     <spp:Image2
-                        Grid.RowSpan="2"
-                        Grid.ColumnSpan="2"
-                        Margin="400,0,10,0"
+                        Width="400"
                         HorizontalAlignment="Right"
-                        VerticalAlignment="Bottom"
-                        DecodeWidth="400"
-                        Source="{Binding PicInfo.Logo.Url}"
-                        Stretch="Uniform" />
-
-                    <Panel
-                        Name="ShadowBox"
-                        Grid.RowSpan="2"
-                        Grid.ColumnSpan="2"
-                        Background="#80000000" />
+                        DecodeWidth="420"
+                        FallbackSource="avares://BD.WTTS.Client.Plugins.Accelerator/UI/Assets/defaultBackground.png"
+                        IsHitTestVisible="False"
+                        Opacity="0.16"
+                        RenderOptions.BitmapInterpolationMode="HighQuality"
+                        Source="{Binding HeroCoverImageUrl}"
+                        Stretch="UniformToFill">
+                        <spp:Image2.OpacityMask>
+                            <LinearGradientBrush StartPoint="0%,50%" EndPoint="100%,50%">
+                                <GradientStop Offset="0.0" Color="#00000000" />
+                                <GradientStop Offset="0.55" Color="#88000000" />
+                                <GradientStop Offset="1.0" Color="#FF000000" />
+                            </LinearGradientBrush>
+                        </spp:Image2.OpacityMask>
+                    </spp:Image2>
 
                     <Grid
-                        Margin="30,5"
-                        VerticalAlignment="Center"
-                        RowDefinitions="Auto,Auto,Auto">
-                        <StackPanel Orientation="Horizontal">
-                            <spp:Image2
-                                Width="36"
-                                Height="36"
-                                Margin="0,0,5,0"
-                                HorizontalAlignment="Left"
-                                VerticalAlignment="Center"
-                                DecodeWidth="36"
-                                IsVisible="{Binding !$self.IsFailed}"
-                                Source="{Binding PicInfo.Icon.Url}">
-                                <spp:Image2.Transitions>
-                                    <Transitions>
-                                        <DoubleTransition
-                                            Easing="0,0 0,1"
-                                            Property="Width"
-                                            Duration="00:00:00.25" />
-                                        <DoubleTransition
-                                            Easing="0,0 0,1"
-                                            Property="Height"
-                                            Duration="00:00:00.25" />
-                                    </Transitions>
-                                </spp:Image2.Transitions>
-                            </spp:Image2>
-                            <TextBlock
-                                VerticalAlignment="Center"
-                                Foreground="White"
-                                MaxLines="2"
-                                Text="{Binding Name}"
-                                TextTrimming="CharacterEllipsis"
-                                Theme="{StaticResource TitleTextBlockStyle}" />
-
+                        Margin="14,11"
+                        ColumnDefinitions="*,Auto,Auto"
+                        ColumnSpacing="14"
+                        RowDefinitions="Auto,Auto">
+                        <!-- Game Icon + Title + Live Status + Area Switcher -->
+                        <Grid
+                            VerticalAlignment="Center"
+                            ColumnDefinitions="48,*"
+                            ColumnSpacing="12">
                             <Border
-                                Margin="10,0"
-                                Padding="0"
-                                VerticalAlignment="Bottom"
-                                Classes="Status"
-                                Cursor="Hand">
+                                Width="48"
+                                Height="48"
+                                VerticalAlignment="Center"
+                                Background="{DynamicResource LayerFillColorAltBrush}"
+                                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                ClipToBounds="True"
+                                CornerRadius="9">
+                                <spp:Image2
+                                    DecodeWidth="48"
+                                    FallbackSource="avares://BD.WTTS.Client.Plugins.Accelerator/UI/Assets/defaultBackground.png"
+                                    RenderOptions.BitmapInterpolationMode="HighQuality"
+                                    Source="{Binding BestIconUrl}"
+                                    Stretch="UniformToFill" />
+                            </Border>
+
+                            <StackPanel
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                Spacing="5">
+                                <WrapPanel
+                                    VerticalAlignment="Center"
+                                    ItemSpacing="8"
+                                    LineSpacing="4">
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        FontSize="15"
+                                        FontWeight="SemiBold"
+                                        MaxLines="1"
+                                        Text="{Binding Name}"
+                                        TextTrimming="CharacterEllipsis"
+                                        ToolTip.Tip="{Binding Name}" />
+
+                                    <Border
+                                        Classes="hero-status-pill"
+                                        Classes.connecting="{Binding IsAccelerating}">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <Ellipse
+                                                Width="6"
+                                                Height="6"
+                                                VerticalAlignment="Center"
+                                                IsVisible="{Binding !IsAccelerating}" />
+                                            <ui:FAProgressRing
+                                                Width="11"
+                                                Height="11"
+                                                IsActive="{Binding IsAccelerating}"
+                                                IsVisible="{Binding IsAccelerating}" />
+                                            <TextBlock
+                                                VerticalAlignment="Center"
+                                                FontSize="11.5"
+                                                FontWeight="SemiBold"
+                                                IsVisible="{Binding IsAccelerating}"
+                                                Text="{x:Static spp:Strings.GameAccelerator_Status_Connecting}" />
+                                            <StackPanel
+                                                IsVisible="{Binding !IsAccelerating}"
+                                                Orientation="Horizontal"
+                                                Spacing="4">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    FontSize="11.5"
+                                                    FontWeight="SemiBold"
+                                                    Text="{x:Static spp:Strings.GameAccelerator_Status_Accelerated}" />
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    FontSize="11.5"
+                                                    Opacity="0.7"
+                                                    Text="·" />
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    FontSize="11.5"
+                                                    FontWeight="SemiBold"
+                                                    Text="{Binding Source={x:Static s:GameAcceleratorService.Current}, Path=AccelerationDurationText, Mode=OneWay}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </WrapPanel>
+
                                 <Button
-                                    Classes="plain"
+                                    HorizontalAlignment="Left"
+                                    Classes="hero-area-pill"
                                     Command="{Binding AcceleratorChangeAreaCommand, Source={x:Static s:GameAcceleratorService.Current}}"
                                     CommandParameter="{Binding}"
-                                    Theme="{StaticResource TransparentButton}">
-                                    <StackPanel Orientation="Horizontal" Spacing="5">
-                                        <TextBlock Foreground="White" Text="{Binding SelectedArea.Name}" />
+                                    Cursor="Hand"
+                                    ToolTip.Tip="{x:Static spp:Strings.GameAccelerator_ChangeArea}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <ui:FASymbolIcon
+                                            FontSize="12"
+                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                            Symbol="Globe" />
                                         <TextBlock
-                                            Foreground="White"
-                                            IsVisible="{Binding !!SelectedServer}"
-                                            Text="{Binding SelectedServer.Name, StringFormat={}/ {0}}" />
-                                        <ui:FASymbolIcon Foreground="White" Symbol="Switch" />
+                                            MaxWidth="260"
+                                            VerticalAlignment="Center"
+                                            FontSize="12"
+                                            Text="{Binding AreaDisplayText}"
+                                            TextTrimming="CharacterEllipsis" />
+                                        <ui:FASymbolIcon
+                                            FontSize="11"
+                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                            Symbol="Switch" />
                                     </StackPanel>
                                 </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Telemetry Metrics: Ping & Loss -->
+                        <StackPanel
+                            Name="HeroMetrics"
+                            VerticalAlignment="Center"
+                            Orientation="Horizontal"
+                            Spacing="8">
+                            <Border Classes="hero-metric">
+                                <StackPanel Spacing="1">
+                                    <TextBlock
+                                        FontSize="11"
+                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                        Text="{x:Static spp:Strings.L10nAccel_001}" />
+                                    <TextBlock
+                                        Classes="metric-ping"
+                                        Classes.normal-ping="{Binding PingValue, Converter={x:Static spp:GameAppItem.IsNormalPingConverter}, FallbackValue=True}"
+                                        FontSize="14.5"
+                                        FontWeight="Bold"
+                                        Text="{Binding PingDisplayText}" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Classes="hero-metric">
+                                <StackPanel Spacing="1">
+                                    <TextBlock
+                                        FontSize="11"
+                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                        Text="{x:Static spp:Strings.L10nAccel_002}" />
+                                    <TextBlock
+                                        FontSize="14.5"
+                                        FontWeight="Bold"
+                                        Text="{Binding PingLossDisplayText}" />
+                                </StackPanel>
                             </Border>
                         </StackPanel>
-                        <Grid
-                            Grid.Row="1"
-                            Margin="0,10"
+
+                        <!-- Action Buttons -->
+                        <WrapPanel
+                            Name="HeroActions"
                             VerticalAlignment="Center"
-                            ColumnDefinitions="Auto,30,Auto"
-                            IsVisible="{Binding IsAccelerated}"
-                            RowDefinitions="*,Auto">
-                            <TextBlock
-                                VerticalAlignment="Bottom"
-                                Foreground="White"
-                                IsVisible="{Binding !PingValueIsInvalid}">
-                                <Run FontSize="32" Text="{Binding PingValue}" />
-                                <Run Text="ms" />
-                            </TextBlock>
-                            <TextBlock
-                                VerticalAlignment="Bottom"
-                                Foreground="White"
-                                IsVisible="{Binding PingValueIsInvalid}">
-                                <Run FontSize="32" Text="--" />
-                            </TextBlock>
-                            <TextBlock
-                                Grid.Row="1"
-                                Grid.ColumnSpan="2"
-                                VerticalAlignment="Bottom"
-                                Foreground="#C5FFFFFF"
-                                Text="{x:Static spp:Strings.L10nAccel_001}" />
-                            <TextBlock
-                                Grid.Column="3"
-                                VerticalAlignment="Bottom"
-                                Foreground="White">
-                                <Run FontSize="32" Text="{Binding PingSpeedLoss}" />
-                                <Run Text="%" />
-                            </TextBlock>
-                            <TextBlock
-                                Grid.Row="1"
-                                Grid.Column="3"
-                                Grid.ColumnSpan="2"
-                                VerticalAlignment="Bottom"
-                                Foreground="#C5FFFFFF"
-                                Text="{x:Static spp:Strings.L10nAccel_002}" />
-                            <!--<TextBlock
-                                Margin="20,0,0,0"
-                                VerticalAlignment="Bottom"
-                                Foreground="White"
-                                Text="182.2"
-                                Theme="{StaticResource SubtitleTextBlockStyle}" />
-                            <TextBlock
-                                VerticalAlignment="Bottom"
-                                Foreground="White"
-                                Text="KB" />-->
-                        </Grid>
-                        <StackPanel
-                            Grid.Row="2"
-                            Orientation="Horizontal"
-                            Spacing="10">
+                            ItemSpacing="6"
+                            LineSpacing="6">
                             <Button
-                                Width="150"
-                                Height="42"
+                                MinHeight="32"
+                                Padding="11,5"
                                 Classes="accent"
                                 Command="{Binding GameLaunchCommand, Source={x:Static s:GameAcceleratorService.Current}}"
                                 CommandParameter="{Binding}"
-                                Content="{x:Static spp:Strings.GameList_RuningItemBtn}"
-                                FontSize="18"
-                                IsVisible="{Binding ShowStart}" />
-
-                            <Button
-                                Width="175"
-                                Height="42"
-                                Classes="accent"
-                                Command="{Binding ShowXunYouWindow, Source={x:Static s:GameAcceleratorService.Current}}"
-                                Content="{x:Static spp:Strings.GameAccelerator_ShowWattAccelerator}"
-                                FontSize="18">
-                                <Button.CommandParameter>
-                                    <x:Boolean>True</x:Boolean>
-                                </Button.CommandParameter>
+                                IsVisible="{Binding ShowStart}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <ui:FASymbolIcon FontSize="13" Symbol="Play" />
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        FontWeight="SemiBold"
+                                        Text="{x:Static spp:Strings.GameList_RuningItemBtn}" />
+                                </StackPanel>
                             </Button>
 
                             <Button
-                                Width="150"
-                                Height="42"
+                                MinHeight="32"
+                                Padding="10,5"
+                                Command="{Binding ShowXunYouWindowCommand, Source={x:Static s:GameAcceleratorService.Current}}"
+                                ToolTip.Tip="{x:Static spp:Strings.GameAccelerator_ShowWattAccelerator}">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <ui:FASymbolIcon FontSize="13" Symbol="Open" />
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        Text="{x:Static spp:Strings.GameAccelerator_ShowWattAccelerator}" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button
+                                MinHeight="32"
+                                Padding="11,5"
+                                Classes="hero-stop-btn"
                                 Command="{Binding GameAcceleratorCommand, Source={x:Static s:GameAcceleratorService.Current}}"
                                 CommandParameter="{Binding}"
-                                Content="{x:Static spp:Strings.CommunityFix_StopProxy}"
-                                FontSize="18" />
-                        </StackPanel>
+                                IsEnabled="{Binding !IsAccelerating}">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <ui:FASymbolIcon FontSize="12" Symbol="StopFilled" />
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        FontWeight="SemiBold"
+                                        Text="{x:Static spp:Strings.CommunityFix_StopProxy}" />
+                                </StackPanel>
+                            </Button>
+                        </WrapPanel>
                     </Grid>
 
+                    <!-- Connecting Indeterminate Progress Bar -->
+                    <ProgressBar
+                        Height="3"
+                        VerticalAlignment="Bottom"
+                        IsIndeterminate="True"
+                        IsVisible="{Binding IsAccelerating}" />
                 </Panel>
             </Border>
         </DataTemplate>

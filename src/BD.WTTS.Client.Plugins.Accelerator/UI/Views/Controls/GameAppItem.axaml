@@ -6,231 +6,312 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:s="https://steampp.net/services"
     xmlns:spp="https://steampp.net/ui"
-    d:DesignHeight="160"
-    d:DesignWidth="220"
+    xmlns:ui="using:FluentAvalonia.UI.Controls"
+    d:DesignHeight="194"
+    d:DesignWidth="280"
+    x:CompileBindings="True"
     x:DataType="spp:XunYouGameViewModel"
     mc:Ignorable="d">
     <UserControl.Styles>
-        <Style Selector="Button#ActionBtn">
-            <Setter Property="IsVisible" Value="{Binding Source={x:Static s:GameAcceleratorService.Current}, Path=!CurrentAcceleratorGame?.IsAccelerating, FallbackValue=True, TargetNullValue=True}" />
+        <Style Selector="Border.game-card-root">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="ClipToBounds" Value="True" />
         </Style>
-        <Style Selector="Grid.Accelerating Button#ActionBtn">
-            <Setter Property="IsVisible" Value="False" />
-            <Setter Property="IsEnabled" Value="False" />
+        <Style Selector="spp|GameAppItem:pointerover Border.game-card-root">
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlElevationBorderBrush}" />
         </Style>
-        <Style Selector="Grid.Accelerator Panel.AppName TextBlock">
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="Foreground" Value="White" />
+        <Style Selector="Border.game-card-root.active">
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorSuccessBrush}" />
         </Style>
-        <Style Selector="Grid.UnAccelerator Panel.AppName TextBlock">
-            <Setter Property="FontSize" Value="10" />
-            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-        </Style>
-        <Style Selector="Grid.Accelerator Panel.AppName">
-            <Setter Property="Grid.ColumnSpan" Value="2" />
-            <Setter Property="Grid.Row" Value="0" />
-            <Setter Property="VerticalAlignment" Value="Top" />
-        </Style>
-        <Style Selector="Grid.UnAccelerator Panel.AppName">
-            <Setter Property="Grid.Row" Value="2" />
-        </Style>
-        <Style Selector="Grid Panel.AppName TextBlock.LeftMargin">
-            <Setter Property="Margin" Value="25 0 0 0" />
-        </Style>
-        <Style Selector="DockPanel.PingStatus > Ellipse">
-            <Setter Property="Fill" Value="#FF4F58" />
-        </Style>
-        <Style Selector="DockPanel.PingStatus > TextBlock">
-            <Setter Property="Foreground" Value="#FF4F58" />
-        </Style>
-        <Style Selector="DockPanel.PingStatus.NormalPing > Ellipse">
-            <Setter Property="Fill" Value="#47A42B" />
-        </Style>
-        <Style Selector="DockPanel.PingStatus.NormalPing > TextBlock">
-            <Setter Property="Foreground" Value="#47A42B" />
-        </Style>
-        <Style Selector="spp|GameAppItem:pointerover spp|Image2.Scale">
-            <Setter Property="RenderTransform" Value="scale(1.1)" />
+        <Style Selector="Border.game-card-root.connecting">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
         </Style>
 
-        <Style Selector="spp|GameAppItem spp|Image2.Scale">
+        <Style Selector="spp|GameAppItem spp|Image2.cover-img">
             <Setter Property="Transitions">
                 <Transitions>
-                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.2" />
+                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.22" />
                 </Transitions>
             </Setter>
         </Style>
-
-        <Style Selector="spp|GameAppItem Border#LayoutRoot:pointerover">
-            <Setter Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}" />
-            <Setter Property="BoxShadow" Value="{StaticResource InfoBoxShadow}" />
+        <Style Selector="spp|GameAppItem:pointerover spp|Image2.cover-img">
+            <Setter Property="RenderTransform" Value="scale(1.04)" />
         </Style>
 
-        <Style Selector="spp|GameAppItem Border#ShadowBox">
-            <Setter Property="IsHitTestVisible" Value="False" />
+        <Style Selector="Border.card-live-badge">
+            <Setter Property="Background" Value="#E615803D" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="7,2" />
+        </Style>
+        <Style Selector="Border.card-live-badge.connecting">
+            <Setter Property="Background" Value="#E62563EB" />
+        </Style>
+
+        <Style Selector="Button.card-remove-btn">
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Background" Value="#8C0F172A" />
+            <Setter Property="BorderBrush" Value="#33FFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="#F0FFFFFF" />
             <Setter Property="Opacity" Value="0" />
+            <Setter Property="IsHitTestVisible" Value="False" />
             <Setter Property="Transitions">
                 <Transitions>
-                    <DoubleTransition Property="Opacity" Duration="0:0:0.2" />
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
                 </Transitions>
             </Setter>
         </Style>
-        <Style Selector="spp|GameAppItem:pointerover Border#ShadowBox">
+        <Style Selector="spp|GameAppItem:pointerover Button.card-remove-btn, Button.card-remove-btn:focus-visible">
+            <Setter Property="Opacity" Value="1" />
             <Setter Property="IsHitTestVisible" Value="True" />
         </Style>
-        <Style Selector="spp|GameAppItem:pointerover Border#ShadowBox, Border#ShadowBox:focus-within">
-            <Setter Property="Opacity" Value="1" />
+        <Style Selector="Button.card-remove-btn:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#E6DC2626" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Foreground" Value="White" />
         </Style>
-        <!--<Style Selector="spp|GameAppItem Border.Status">
-            <Setter Property="Padding" Value="8,5" />
-            <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource ControlFillColorDefaultBrush}" />
-            <Setter Property="ClipToBounds" Value="True" />
-            <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
-        </Style>-->
+
+        <Style Selector="Button.card-area-pill">
+            <Setter Property="Padding" Value="7,3" />
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="Button.card-area-pill:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        </Style>
+
+        <Style Selector="Button.card-stop-btn">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        </Style>
+        <Style Selector="Button.card-stop-btn:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
     </UserControl.Styles>
+
     <Border
         Name="LayoutRoot"
-        MinHeight="160"
-        Background="{DynamicResource ControlFillColorDefaultBrush}"
-        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-        BorderThickness="1"
-        ClipToBounds="True"
-        CornerRadius="{StaticResource OverlayCornerRadius}">
-        <spp:RippleEffect>
-            <Grid
-                Classes.Accelerating="{Binding IsAccelerating}"
-                Classes.Accelerator="{Binding IsAccelerated}"
-                Classes.UnAccelerator="{Binding !IsAccelerated}"
-                ColumnDefinitions="*,Auto"
-                RowDefinitions="30,*,48">
-                <Viewbox
-                    Grid.RowSpan="2"
-                    Grid.ColumnSpan="2"
-                    Stretch="UniformToFill">
-                    <spp:Image2
-                        DecodeWidth="300"
-                        FallbackSource="avares://BD.WTTS.Client.Plugins.Accelerator/UI/Assets/defaultBackground.png"
-                        Source="{Binding PicInfo.Small.Url}"
-                        Stretch="UniformToFill" />
-                </Viewbox>
+        Classes="game-card-root"
+        Classes.active="{Binding IsAccelerated}"
+        Classes.connecting="{Binding IsAccelerating}">
+        <Grid RowDefinitions="104,*">
+            <!-- Top Cover Banner -->
+            <Panel ClipToBounds="True">
+                <spp:Image2
+                    Classes="cover-img"
+                    DecodeWidth="360"
+                    FallbackSource="avares://BD.WTTS.Client.Plugins.Accelerator/UI/Assets/defaultBackground.png"
+                    RenderOptions.BitmapInterpolationMode="HighQuality"
+                    Source="{Binding CoverImageUrl}"
+                    Stretch="UniformToFill" />
 
-                <!--<spp:Image2
-                    Grid.RowSpan="2"
-                    Grid.ColumnSpan="2"
-                    Margin="10,0,50,0"
-                    HorizontalAlignment="Left"
-                    VerticalAlignment="Bottom"
-                    DecodeWidth="250"
-                    Source="{Binding LogoUrl}"
-                    Stretch="Uniform" />-->
-
-                <Border
-                    Name="ShadowBox"
-                    Grid.RowSpan="2"
-                    Grid.ColumnSpan="2"
-                    Padding="5"
-                    Background="#80000000">
-                    <Button
-                        Padding="0"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Top"
-                        Classes="Plain"
-                        Command="{Binding Path=DeleteMyGameCommand, Source={x:Static s:GameAcceleratorService.Current}}"
-                        CommandParameter="{Binding}"
-                        Cursor="Hand"
-                        IsVisible="{Binding !IsAccelerating}"
-                        ToolTip.Tip="{x:Static spp:Strings.Delete}">
-                        <Viewbox Width="20" Height="20">
-                            <PathIcon
-                                Classes="CloseIcon"
-                                Foreground="White" />
-                        </Viewbox>
-                    </Button>
+                <!-- Bottom Scrim for Legibility -->
+                <Border IsHitTestVisible="False">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="50%,0%" EndPoint="50%,100%">
+                            <GradientStop Offset="0.0" Color="#1F000000" />
+                            <GradientStop Offset="0.48" Color="#0D000000" />
+                            <GradientStop Offset="1.0" Color="#BA000000" />
+                        </LinearGradientBrush>
+                    </Border.Background>
                 </Border>
 
-                <Panel Margin="10,5" Classes="AppName">
-                    <!--  spp:Animations.EnableAnimations2="True"  -->
-                    <spp:Image2
-                        Name="AppIcon"
-                        Width="20"
-                        Height="20"
+                <!-- Top Row: Live Status Pill + Subtle Remove Button -->
+                <Grid
+                    Margin="8,8,8,0"
+                    VerticalAlignment="Top"
+                    ColumnDefinitions="*,Auto">
+                    <Border
                         HorizontalAlignment="Left"
                         VerticalAlignment="Center"
-                        DecodeWidth="20"
-                        IsVisible="{Binding !$self.IsFailed}"
-                        Source="{Binding PicInfo.Icon.Url}">
-                        <spp:Image2.Transitions>
-                            <Transitions>
-                                <DoubleTransition
-                                    Easing="0,0 0,1"
-                                    Property="Width"
-                                    Duration="00:00:00.25" />
-                                <DoubleTransition
-                                    Easing="0,0 0,1"
-                                    Property="Height"
-                                    Duration="00:00:00.25" />
-                            </Transitions>
-                        </spp:Image2.Transitions>
-                    </spp:Image2>
-                    <TextBlock
-                        VerticalAlignment="Center"
-                        Classes.LeftMargin="{Binding !#AppIcon.IsFailed}"
-                        MaxLines="2"
-                        Text="{Binding Name}"
-                        TextTrimming="CharacterEllipsis" />
-                </Panel>
-
-                <Border
-                    Grid.Row="2"
-                    Margin="10,5"
-                    Classes="Status"
-                    IsVisible="{Binding IsAccelerated}">
-                    <WrapPanel VerticalAlignment="Center">
-                        <TextBlock
-                            Margin="0,0,10,0"
-                            VerticalAlignment="Center"
-                            FontSize="12"
-                            Text="{Binding SelectedArea?.Name}" />
-                        <DockPanel
-                            Classes="PingStatus"
-                            Classes.NormalPing="{Binding PingValue, Converter={x:Static spp:GameAppItem.IsNormalPingConverter}, FallbackValue=False}">
+                        Classes="card-live-badge"
+                        Classes.connecting="{Binding IsAccelerating}"
+                        IsVisible="{Binding IsActive}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
                             <Ellipse
                                 Width="6"
                                 Height="6"
                                 VerticalAlignment="Center"
-                                DockPanel.Dock="Left" />
+                                Fill="White"
+                                IsVisible="{Binding !IsAccelerating}" />
+                            <ui:FAProgressRing
+                                Width="10"
+                                Height="10"
+                                Foreground="White"
+                                IsActive="{Binding IsAccelerating}"
+                                IsVisible="{Binding IsAccelerating}" />
                             <TextBlock
-                                Margin="5,0,0,0"
                                 VerticalAlignment="Center"
-                                DockPanel.Dock="Right"
-                                FontSize="12"
-                                Text="{Binding PingValue}" />
-                        </DockPanel>
-                    </WrapPanel>
-                </Border>
+                                FontSize="11"
+                                FontWeight="SemiBold"
+                                Foreground="White"
+                                Text="{Binding StatusBadgeText}" />
+                        </StackPanel>
+                    </Border>
 
-                <ProgressBar
-                    Grid.Row="2"
-                    Grid.Column="1"
-                    Width="20"
-                    Height="20"
-                    Margin="10,5"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center"
-                    Classes="Circle"
-                    IsIndeterminate="True"
-                    IsVisible="{Binding IsAccelerating}" />
+                    <Button
+                        Grid.Column="1"
+                        Classes="card-remove-btn"
+                        Command="{Binding DeleteMyGameCommand, Source={x:Static s:GameAcceleratorService.Current}}"
+                        CommandParameter="{Binding}"
+                        Cursor="Hand"
+                        IsVisible="{Binding !IsAccelerating}"
+                        ToolTip.Tip="{x:Static spp:Strings.Delete}">
+                        <ui:FASymbolIcon FontSize="12" Symbol="Delete" />
+                    </Button>
+                </Grid>
 
+                <!-- Bottom Row Inside Banner: Crisp Icon + Title -->
+                <Grid
+                    Margin="10,0,10,8"
+                    VerticalAlignment="Bottom"
+                    ColumnDefinitions="Auto,*"
+                    ColumnSpacing="9">
+                    <Border
+                        Width="34"
+                        Height="34"
+                        VerticalAlignment="Center"
+                        Background="#33000000"
+                        BorderBrush="#55FFFFFF"
+                        BorderThickness="1"
+                        ClipToBounds="True"
+                        CornerRadius="7">
+                        <spp:Image2
+                            Name="AppIcon"
+                            DecodeWidth="36"
+                            FallbackSource="avares://BD.WTTS.Client.Plugins.Accelerator/UI/Assets/defaultBackground.png"
+                            RenderOptions.BitmapInterpolationMode="HighQuality"
+                            Source="{Binding BestIconUrl}"
+                            Stretch="UniformToFill" />
+                    </Border>
+
+                    <TextBlock
+                        Grid.Column="1"
+                        VerticalAlignment="Bottom"
+                        Margin="0,0,0,2"
+                        FontSize="13.5"
+                        FontWeight="SemiBold"
+                        Foreground="White"
+                        MaxLines="1"
+                        Text="{Binding Name}"
+                        TextTrimming="CharacterEllipsis"
+                        ToolTip.Tip="{Binding Name}" />
+                </Grid>
+            </Panel>
+
+            <!-- Card Body: Region Pill + Actions -->
+            <Grid
+                Grid.Row="1"
+                Margin="10,8,10,10"
+                RowDefinitions="Auto,*"
+                RowSpacing="8">
                 <Button
-                    Name="ActionBtn"
-                    Grid.Row="2"
-                    Grid.Column="1"
-                    Margin="10,5"
-                    Command="{Binding $parent[spp:GameAppItem].ButtonCommand}"
+                    HorizontalAlignment="Left"
+                    HorizontalContentAlignment="Left"
+                    Classes="card-area-pill"
+                    Command="{Binding AcceleratorChangeAreaCommand, Source={x:Static s:GameAcceleratorService.Current}}"
                     CommandParameter="{Binding}"
-                    Content="{Binding IsAccelerated, Converter={x:Static spp:GameAppItem.AccelerateOrStopTextConverter}, FallbackValue={x:Static spp:Strings.GameAccelerator_Accelerate}}" />
+                    Cursor="Hand"
+                    ToolTip.Tip="{x:Static spp:Strings.GameAccelerator_ChangeArea}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <ui:FASymbolIcon FontSize="11" Symbol="Globe" />
+                        <TextBlock
+                            MaxWidth="215"
+                            VerticalAlignment="Center"
+                            FontSize="11.5"
+                            Text="{Binding AreaDisplayText}"
+                            TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Button>
+
+                <Grid
+                    Grid.Row="1"
+                    VerticalAlignment="Bottom"
+                    ColumnDefinitions="*,Auto"
+                    ColumnSpacing="6">
+                    <!-- Accelerate Button (Idle) -->
+                    <Button
+                        Name="AccelerateBtn"
+                        MinHeight="30"
+                        Padding="10,4"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        Classes="accent"
+                        Command="{Binding $parent[spp:GameAppItem].ButtonCommand}"
+                        CommandParameter="{Binding}"
+                        IsEnabled="{Binding Source={x:Static s:GameAcceleratorService.Current}, Path=!CurrentAcceleratorGame?.IsAccelerating, FallbackValue=True, TargetNullValue=True}"
+                        IsVisible="{Binding !IsActive}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ui:FAFontIcon
+                                FontFamily="{StaticResource SymbolThemeFontFamily}"
+                                FontSize="13"
+                                Glyph="{StaticResource SpeedHigh}" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontSize="12.5"
+                                FontWeight="SemiBold"
+                                Text="{x:Static spp:Strings.GameAccelerator_OneClickAccelerate}" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Stop / Connecting Button (Active) -->
+                    <Button
+                        Name="StopBtn"
+                        MinHeight="30"
+                        Padding="10,4"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        Classes="card-stop-btn"
+                        Command="{Binding $parent[spp:GameAppItem].ButtonCommand}"
+                        CommandParameter="{Binding}"
+                        IsEnabled="{Binding !IsAccelerating}"
+                        IsVisible="{Binding IsActive}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ui:FAProgressRing
+                                Width="12"
+                                Height="12"
+                                IsActive="{Binding IsAccelerating}"
+                                IsVisible="{Binding IsAccelerating}" />
+                            <ui:FASymbolIcon
+                                FontSize="12"
+                                IsVisible="{Binding !IsAccelerating}"
+                                Symbol="StopFilled" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontSize="12.5"
+                                FontWeight="SemiBold"
+                                Text="{Binding IsAccelerating, Converter={x:Static spp:GameAppItem.ConnectingOrStopTextConverter}}" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Region Button -->
+                    <Button
+                        Grid.Column="1"
+                        MinHeight="30"
+                        Padding="10,4"
+                        Command="{Binding AcceleratorChangeAreaCommand, Source={x:Static s:GameAcceleratorService.Current}}"
+                        CommandParameter="{Binding}"
+                        Content="{x:Static spp:Strings.GameAccelerator_AreaButton}"
+                        FontSize="12"
+                        ToolTip.Tip="{x:Static spp:Strings.GameAccelerator_ChangeArea}" />
+                </Grid>
             </Grid>
-        </spp:RippleEffect>
+        </Grid>
     </Border>
 </UserControl>

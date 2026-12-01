@@ -7633,4 +7633,51 @@ Farming games: {3}</value>
   <data name="GameList_CopyName" xml:space="preserve"><value>Copy name</value></data>
   <data name="GameList_CopyAllLocalizedNames" xml:space="preserve"><value>Copy all</value></data>
   <data name="GameList_DefaultName" xml:space="preserve"><value>Default</value></data>
+  <data name="GameAccelerator_AddGame" xml:space="preserve"><value>Add Game</value></data>
+  <data name="GameAccelerator_AddGameSubtitle" xml:space="preserve"><value>Browse Hot, Steam, or all supported games and add them to your library.</value></data>
+  <data name="GameAccelerator_SearchMyGamesPlaceholder" xml:space="preserve"><value>Search my games (name or pinyin)...</value></data>
+  <data name="GameAccelerator_SearchLibraryPlaceholder" xml:space="preserve"><value>Search all supported games by name or pinyin...</value></data>
+  <data name="GameAccelerator_Filter_All" xml:space="preserve"><value>All</value></data>
+  <data name="GameAccelerator_Filter_Recent" xml:space="preserve"><value>Recent</value></data>
+  <data name="GameAccelerator_View_Card" xml:space="preserve"><value>Cards</value></data>
+  <data name="GameAccelerator_View_List" xml:space="preserve"><value>List</value></data>
+  <data name="GameAccelerator_Library_Hot" xml:space="preserve"><value>Hot Games</value></data>
+  <data name="GameAccelerator_Library_Steam" xml:space="preserve"><value>Steam Games</value></data>
+  <data name="GameAccelerator_Library_All" xml:space="preserve"><value>All Games</value></data>
+  <data name="GameAccelerator_Library_HideAdded" xml:space="preserve"><value>Hide added</value></data>
+  <data name="GameAccelerator_Library_Add" xml:space="preserve"><value>Add</value></data>
+  <data name="GameAccelerator_Library_Added" xml:space="preserve"><value>Added</value></data>
+  <data name="GameAccelerator_Library_AddAndAccelerate" xml:space="preserve"><value>Add &amp; Accelerate</value></data>
+  <data name="GameAccelerator_Library_CountFormat" xml:space="preserve"><value>Showing {0} of {1} · {2} added</value></data>
+  <data name="GameAccelerator_Library_EmptySearch" xml:space="preserve"><value>No matching games found</value></data>
+  <data name="GameAccelerator_Library_EmptySearchHint" xml:space="preserve"><value>Try switching to All Games or refining your search query.</value></data>
+  <data name="GameAccelerator_Library_TagHot" xml:space="preserve"><value>Hot</value></data>
+  <data name="GameAccelerator_Library_TagSteam" xml:space="preserve"><value>Steam</value></data>
+  <data name="GameAccelerator_MyGames_SummaryFormat" xml:space="preserve"><value>My Games · {0}</value></data>
+  <data name="GameAccelerator_MyGames_SearchSummaryFormat" xml:space="preserve"><value>Found {1} of {2} for "{0}"</value></data>
+  <data name="GameAccelerator_MyGames_AreaHint" xml:space="preserve"><value>Games with a saved region accelerate directly when clicking Accelerate</value></data>
+  <data name="GameAccelerator_MyGames_EmptyTitle" xml:space="preserve"><value>No games added yet</value></data>
+  <data name="GameAccelerator_MyGames_EmptyDesc" xml:space="preserve"><value>Pick your favorite Steam or online games from the library to configure regions and accelerate.</value></data>
+  <data name="GameAccelerator_MyGames_AddFromLibrary" xml:space="preserve"><value>Add from Game Library</value></data>
+  <data name="GameAccelerator_MyGames_QuickPickLabel" xml:space="preserve"><value>Quick add popular:</value></data>
+  <data name="GameAccelerator_MyGames_NoMatchTitle" xml:space="preserve"><value>No matching games in My Games</value></data>
+  <data name="GameAccelerator_MyGames_NoMatchDesc" xml:space="preserve"><value>Clear your filters or search the full game library to add it.</value></data>
+  <data name="GameAccelerator_MyGames_SearchInLibrary" xml:space="preserve"><value>Search in Library</value></data>
+  <data name="GameAccelerator_ClearFilter" xml:space="preserve"><value>Clear Filter</value></data>
+  <data name="GameAccelerator_AreaButton" xml:space="preserve"><value>Region</value></data>
+  <data name="GameAccelerator_AreaNotSelected" xml:space="preserve"><value>No region selected · Click to set</value></data>
+  <data name="GameAccelerator_Status_Accelerated" xml:space="preserve"><value>Accelerated</value></data>
+  <data name="GameAccelerator_Status_Connecting" xml:space="preserve"><value>Connecting to acceleration node...</value></data>
+  <data name="GameAccelerator_OneClickAccelerate" xml:space="preserve"><value>Accelerate</value></data>
+  <data name="GameAccelerator_AreaPicker_SearchPlaceholder" xml:space="preserve"><value>Filter regions or nodes...</value></data>
+  <data name="GameAccelerator_AreaPicker_AreasHeader" xml:space="preserve"><value>Regions</value></data>
+  <data name="GameAccelerator_AreaPicker_ServersHeader" xml:space="preserve"><value>Nodes</value></data>
+  <data name="GameAccelerator_AreaPicker_ServersCountFormat" xml:space="preserve"><value>{0} · Nodes ({1})</value></data>
+  <data name="GameAccelerator_AreaPicker_SelectedFormat" xml:space="preserve"><value>Selected: {0}</value></data>
+  <data name="GameAccelerator_AreaPicker_NoneSelected" xml:space="preserve"><value>Please select a region</value></data>
+  <data name="GameAccelerator_AreaPicker_SaveOnly" xml:space="preserve"><value>Save Region Only</value></data>
+  <data name="GameAccelerator_AreaPicker_ConfirmAccelerate" xml:space="preserve"><value>Save &amp; Accelerate</value></data>
+  <data name="GameAccelerator_AreaPicker_NoServersHint" xml:space="preserve"><value>This region automatically assigns the best node.</value></data>
+  <data name="GameAccelerator_AreaSavedToast" xml:space="preserve"><value>Acceleration region saved</value></data>
+  <data name="GameAccelerator_AreaPicker_NoMatch" xml:space="preserve"><value>No matching regions or nodes</value></data>
 </root>
