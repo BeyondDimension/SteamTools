@@ -1,7 +1,7 @@
 ---
-name: "(Simplified Chinese)Bug Report \U0001F41B"
+name: "(Simplified Chinese)Bug Report 🐛"
 about: 创建 Bug 报告以帮助我们改进
-title: "\U0001F41B[BUG] 请输入标题"
+title: "🐛[BUG] 请输入标题"
 labels: bug
 assignees: ''
 

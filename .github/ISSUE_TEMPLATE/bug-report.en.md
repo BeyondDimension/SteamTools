@@ -1,7 +1,7 @@
 ---
-name: "(English)Bug Report \U0001F41B"
+name: "(English)Bug Report 🐛"
 about: Create a report to help us improve
-title: "\U0001F41B[BUG] Please enter a title"
+title: "🐛[BUG] Please enter a title"
 labels: bug
 assignees: ''
 
