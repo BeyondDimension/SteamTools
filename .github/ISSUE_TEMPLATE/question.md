@@ -1,7 +1,7 @@
 ---
-name: "(Simplified Chinese)Question \U0001F9D0"
+name: "(Simplified Chinese)Question 🧐"
 about: 对程序使用的疑问或需要帮助
-title: "\U0001F9D0[Question] 请输入标题"
+title: "🧐[Question] 请输入标题"
 labels: question
 assignees: ''
 
