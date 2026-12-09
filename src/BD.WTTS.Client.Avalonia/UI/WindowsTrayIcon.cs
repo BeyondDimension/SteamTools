@@ -31,15 +31,15 @@ internal sealed class WindowsTrayIcon : IDisposable
     const uint MsgfltAllow = 1;
     const int SmCxSmIcon = 49;
     const int SmCySmIcon = 50;
-    const int ToolTipCapacity = 128;
+    const int ToolTipCapacity = TrayToolTipFormatter.MaxLength + 1;
 
     static readonly SubclassProc windowProc = WindowProc;
     static readonly uint notifyIconDataSize = (uint)Unsafe.SizeOf<NotifyIconData>();
 
     readonly Dispatcher dispatcher;
-    readonly string toolTip;
     readonly Action activate;
     readonly Action<PixelPoint> showMenu;
+    string toolTip;
     DrawingIcon? icon;
     nint window;
     uint taskbarCreated;
@@ -55,7 +55,7 @@ internal sealed class WindowsTrayIcon : IDisposable
     WindowsTrayIcon(Dispatcher dispatcher, string toolTip, Action activate, Action<PixelPoint> showMenu)
     {
         this.dispatcher = dispatcher;
-        this.toolTip = toolTip;
+        this.toolTip = TrayToolTipFormatter.LimitToWindowsLength(toolTip);
         this.activate = activate;
         this.showMenu = showMenu;
     }
@@ -132,10 +132,7 @@ internal sealed class WindowsTrayIcon : IDisposable
             data.CallbackMessage = CallbackMessage;
             data.Icon = ownedIcon.Handle;
 
-            var length = Math.Min(toolTip.Length, ToolTipCapacity - 1);
-            if (length < toolTip.Length && length > 0 && char.IsHighSurrogate(toolTip[length - 1]))
-                length--;
-            MemoryMarshal.Cast<char, ushort>(toolTip.AsSpan(0, length)).CopyTo(data.ToolTip[..length]);
+            CopyToolTip(ref data);
 
             if (Shell_NotifyIconW(NimAdd, ref data) == 0)
             {
@@ -286,6 +283,26 @@ internal sealed class WindowsTrayIcon : IDisposable
         point = default;
         return false;
     }
+
+    internal void UpdateToolTip(string newToolTip)
+    {
+        dispatcher.VerifyAccess();
+        if (disposed || !registered || registering || window == 0)
+            return;
+
+        var normalized = TrayToolTipFormatter.LimitToWindowsLength(newToolTip);
+        if (normalized == toolTip)
+            return;
+
+        toolTip = normalized;
+        var data = Identify(window);
+        data.Flags = NifTip | NifShowTip;
+        CopyToolTip(ref data);
+        _ = Shell_NotifyIconW(NimModify, ref data);
+    }
+
+    void CopyToolTip(ref NotifyIconData data) =>
+        MemoryMarshal.Cast<char, ushort>(toolTip.AsSpan()).CopyTo(data.ToolTip[..toolTip.Length]);
 
     /// <summary>Returns focus to the notification area after the caller dismisses its UI.</summary>
     internal void RestoreShellFocus()

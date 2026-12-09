@@ -22,6 +22,7 @@
 		<Compile Include="..\ImplicitUsings.JsonProperty.cs">
 			<LinkBase>Properties</LinkBase>
 		</Compile>
+		<Compile Include="..\BD.WTTS.Client.Avalonia\UI\TrayAccelerationText.cs;..\BD.WTTS.Client.Avalonia\UI\TrayToolTipFormatter.cs;..\BD.WTTS.Client.Avalonia\UI\TrayToolTipController.cs" />
 		<Compile Include="..\BD.WTTS.Client.Plugins.GameTools\Services.Implementation\CpuScheduling\CpuTopology.cs" />
 		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services.Implementation\HttpServer\Middleware\HttpReverseProxyMiddleware.FindScriptInjectInsertPosition.cs">
 			<LinkBase>Services.Implementation\HttpServer\Middleware</LinkBase>
@@ -64,6 +65,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<PackageReference Include="Avalonia.Headless.NUnit" />
 		<PackageReference Include="Microsoft.NET.Test.Sdk" />
 		<PackageReference Include="NUnit" />
 		<PackageReference Include="NUnit3TestAdapter" />
@@ -83,6 +85,7 @@
 		<ProjectReference Include="..\BD.WTTS.Client.Plugins.Accelerator\BD.WTTS.Client.Plugins.Accelerator.csproj" />
 		<ProjectReference Include="..\BD.WTTS.Client.Plugins.Authenticator\BD.WTTS.Client.Plugins.Authenticator.csproj" />
 		<ProjectReference Include="..\BD.WTTS.Client.Plugins.GameAccount\BD.WTTS.Client.Plugins.GameAccount.csproj" />
+		<ProjectReference Include="..\BD.WTTS.Client.Plugins.GameList\BD.WTTS.Client.Plugins.GameList.csproj" Aliases="GameList" />
 	</ItemGroup>
 
     <ItemGroup>

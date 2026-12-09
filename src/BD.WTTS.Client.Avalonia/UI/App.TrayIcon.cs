@@ -14,6 +14,7 @@ partial class App
     readonly Dictionary<string, ICommand> trayIconMenus = new();
     readonly CompositeDisposable trayMenuBindings = new();
     static readonly Uri trayIconAsset = new("avares://BD.WTTS.Client.Avalonia/UI/Assets/ApplicationIcon.ico");
+    TrayToolTipController? trayToolTip;
     TrayPanelWindow? trayPanel;
 #if WINDOWS
     WindowsTrayIcon? windowsTrayIcon;
@@ -61,13 +62,27 @@ partial class App
 
     void EnsureTrayIcon()
     {
-        if (TrayIcons.Count > 0)
-            return;
+        if (!HasActiveTrayIcon())
+            CreateTrayIcon();
+        trayToolTip ??= new(RxSchedulers.MainThreadScheduler, UpdateTrayToolTipText, TimeSpan.FromSeconds(2));
+        RefreshTrayToolTip();
+    }
+
+    bool HasActiveTrayIcon()
+    {
 #if WINDOWS
         if (windowsTrayIcon != null)
-            return;
+            return true;
+#endif
+        return TrayIcons.Count > 0;
+    }
+
+    void CreateTrayIcon()
+    {
+        var initialToolTip = TrayToolTipFormatter.Format(TrayToggleState.Unavailable, null);
+#if WINDOWS
         using (var iconStream = AssetLoader.Open(trayIconAsset))
-            windowsTrayIcon = WindowsTrayIcon.TryCreate(iconStream, AssemblyInfo.Trademark, RestoreMainWindow,
+            windowsTrayIcon = WindowsTrayIcon.TryCreate(iconStream, initialToolTip, RestoreMainWindow,
                 point => ShowTrayPanel(point));
         if (windowsTrayIcon != null)
             return;
@@ -78,7 +93,7 @@ partial class App
         TrayIcons.Add(new TrayIcon
         {
             Icon = new WindowIcon(icon),
-            ToolTipText = AssemblyInfo.Trademark,
+            ToolTipText = initialToolTip,
             Command = new Command(_ => RestoreMainWindow()),
             Menu = new NativeMenu(),
         });
@@ -89,6 +104,8 @@ partial class App
 
     void RemoveTrayIcon()
     {
+        trayToolTip?.Dispose();
+        trayToolTip = null;
         trayPanel?.Close();
         trayMenuBindings.Clear();
         TrayIcon.SetIcons(this, null);
@@ -155,9 +172,29 @@ partial class App
 
     void RefreshTrayMenu()
     {
+        RefreshTrayToolTip();
         if (trayPanel != null)
             UpdateTrayPanel(trayPanel);
         RebuildNativeTrayMenu();
+    }
+
+    void RefreshTrayToolTip()
+    {
+        if (trayToolTip is not { } controller)
+            return;
+
+        TrayMenus.TryGetValue(AssemblyInfo.Accelerator, out var accelerator);
+        controller.SetAccelerator(accelerator);
+    }
+
+    void UpdateTrayToolTipText(string text)
+    {
+        Dispatcher.UIThread.VerifyAccess();
+#if WINDOWS
+        windowsTrayIcon?.UpdateToolTip(text);
+#endif
+        if (TrayIcons.Count > 0 && TrayIcons[0].ToolTipText != text)
+            TrayIcons[0].ToolTipText = text;
     }
 
     void RebuildNativeTrayMenu()
@@ -178,7 +215,7 @@ partial class App
         };
         void UpdateToggle(TrayToggleState state)
         {
-            toggle.Header = $"{Strings.CommunityFix} · {TrayPanelViewModel.StatusText(state)}";
+            toggle.Header = $"{Strings.CommunityFix} · {TrayAccelerationText.StatusText(state)}";
             toggle.SetConfirmedState(TrayPanelViewModel.IsOn(state));
             toggle.IsEnabled = TrayPanelViewModel.CanToggle(state) && toggle.Command?.CanExecute(toggle.CommandParameter) == true;
         }

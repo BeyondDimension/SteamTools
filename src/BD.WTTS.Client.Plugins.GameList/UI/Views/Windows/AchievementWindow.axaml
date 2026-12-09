@@ -213,27 +213,33 @@
                             HorizontalGridLinesBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                             IsReadOnly="True"
                             IsVisible="{Binding HasVisibleAchievements}"
-                            ItemsSource="{Binding Achievements}"
+                            ItemsSource="{Binding AchievementView}"
                             VerticalScroll="OnAchievementGridVerticalScroll">
-                            <DataGrid.Resources>
-                                <!-- The Fluent header also reserves sort icon space in non-sortable columns. -->
-                                <x:Double x:Key="DataGridSortIconMinWidth">0</x:Double>
-                            </DataGrid.Resources>
                             <DataGrid.Styles>
                                 <Style Selector="DataGridColumnHeader">
                                     <Setter Property="Padding" Value="6,0" />
+                                </Style>
+                                <Style Selector="DataGridColumnHeader.unlockSortHeader /template/ ui|FAFontIcon#SortIcon">
+                                    <Setter Property="Cursor" Value="Hand" />
+                                </Style>
+                                <Style Selector="DataGridColumnHeader.unlockSortHeader:not(:sortascending):not(:sortdescending) /template/ ui|FAFontIcon#SortIcon">
+                                    <Setter Property="Glyph" Value="&#xE8CB;" />
+                                    <Setter Property="IsVisible" Value="True" />
                                 </Style>
                             </DataGrid.Styles>
                             <DataGrid.Columns>
                                 <!--  CheckBox  -->
                                 <DataGridTemplateColumn
-                                    Width="56"
-                                    MinWidth="56"
-                                    CanUserSort="False">
+                                    Width="88"
+                                    MinWidth="88"
+                                    CanUserSort="True"
+                                    CustomSortComparer="{x:Static spp:AchievementWindowSortComparers.Unlocked}"
+                                    SortMemberPath="IsChecked">
                                     <DataGridTemplateColumn.Header>
                                         <ToggleSwitch
-                                            HorizontalAlignment="Center"
+                                            HorizontalAlignment="Left"
                                             VerticalAlignment="Center"
+                                            AttachedToVisualTree="OnSelectAllHeaderAttached"
                                             AutomationProperties.Name="{x:Static spp:Strings.SelectAll}"
                                             Classes="OnlySwitch"
                                             IsChecked="{Binding $parent[Window].((spp:AchievementAppPageViewModel)DataContext).IsCheckAll, Mode=TwoWay}"
@@ -264,7 +270,10 @@
                                     MinWidth="68"
                                     CanUserSort="False">
                                     <DataGridTemplateColumn.Header>
-                                        <TextBlock HorizontalAlignment="Center" Text="{x:Static spp:Strings.Achievement_Icon}" />
+                                        <TextBlock
+                                            HorizontalAlignment="Center"
+                                            AttachedToVisualTree="OnIconHeaderAttached"
+                                            Text="{x:Static spp:Strings.Achievement_Icon}" />
                                     </DataGridTemplateColumn.Header>
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate x:DataType="spp:AchievementInfo">
@@ -286,6 +295,7 @@
                                 <DataGridTemplateColumn
                                     Width="1.2*"
                                     CanUserSort="True"
+                                    CustomSortComparer="{x:Static spp:AchievementWindowSortComparers.AchievementName}"
                                     SortMemberPath="Name">
                                     <DataGridTemplateColumn.Header>
                                         <TextBlock Text="{x:Static spp:Strings.Achievement_Name}" />
@@ -330,6 +340,7 @@
                                 <DataGridTemplateColumn
                                     Width="2*"
                                     CanUserSort="True"
+                                    CustomSortComparer="{x:Static spp:AchievementWindowSortComparers.AchievementDescription}"
                                     SortMemberPath="Description">
                                     <DataGridTemplateColumn.Header>
                                         <TextBlock Text="{x:Static spp:Strings.Achievement_Description}" />
@@ -357,31 +368,41 @@
                     HeadersVisibility="Column"
                     HorizontalGridLinesBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                     IsReadOnly="{Binding !CanUpdateStats}"
-                    ItemsSource="{Binding Statistics}">
+                    ItemsSource="{Binding StatisticsView}">
                     <DataGrid.Columns>
                         <DataGridTextColumn
                             Width="2*"
                             x:DataType="spp:StatInfo"
                             Binding="{Binding Id}"
+                            CanUserSort="True"
+                            CustomSortComparer="{x:Static spp:AchievementWindowSortComparers.StatId}"
                             Header="Id"
-                            IsReadOnly="True" />
+                            IsReadOnly="True"
+                            SortMemberPath="Id" />
                         <DataGridTextColumn
                             Width="2*"
                             x:DataType="spp:StatInfo"
                             Binding="{Binding DisplayName}"
+                            CanUserSort="True"
+                            CustomSortComparer="{x:Static spp:AchievementWindowSortComparers.StatName}"
                             Header="Name"
-                            IsReadOnly="True" />
+                            IsReadOnly="True"
+                            SortMemberPath="DisplayName" />
                         <DataGridTextColumn
                             Width="*"
                             x:DataType="spp:StatInfo"
                             Binding="{Binding Value, Mode=TwoWay}"
+                            CanUserSort="True"
+                            CustomSortComparer="{x:Static spp:AchievementWindowSortComparers.StatValue}"
                             Header="Value"
-                            IsReadOnly="False" />
+                            IsReadOnly="False"
+                            SortMemberPath="Value" />
                         <DataGridTextColumn
                             Width="*"
                             x:DataType="spp:StatInfo"
                             Binding="{Binding Extra}"
                             CanUserSort="True"
+                            CustomSortComparer="{x:Static spp:AchievementWindowSortComparers.StatExtra}"
                             Header="Extra"
                             IsReadOnly="True"
                             SortMemberPath="Extra" />
