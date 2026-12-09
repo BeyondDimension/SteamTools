@@ -3,6 +3,7 @@ using BD.WTTS.Helpers;
 using Google.Protobuf.WellKnownTypes;
 using Org.BouncyCastle.Bcpg.OpenPgp;
 using System.Linq;
+using System.Net.NetworkInformation;
 using dotnetCampus.Ipc.Exceptions;
 
 namespace BD.WTTS.Services;
@@ -298,6 +299,103 @@ public sealed partial class ProxyService
     }
 
     /// <summary>
+    /// 判断网络是否就绪：网卡可用，且本机系统代理（如 Clash）端口已可连接。
+    /// <para>
+    /// 开机自启时若代理软件尚未启动，DoH 与 API 请求会失败并回退到明文 DNS，
+    /// 从而解析到被污染的 IP，表现为加速已开启但全部请求 502。
+    /// </para>
+    /// </summary>
+    static bool IsNetworkReady()
+    {
+        if (!NetworkInterface.GetIsNetworkAvailable())
+            return false;
+
+        try
+        {
+            var proxyUri = HttpClient.DefaultProxy?.GetProxy(new Uri("https://www.bing.com"));
+            if (proxyUri == null)
+                return true;
+            if (!IPAddress.TryParse(proxyUri.Host, out var proxyIp) || !IPAddress.IsLoopback(proxyIp))
+                return true; // 非本机代理，无法可靠探测。
+
+            using var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
+            var connectTask = socket.ConnectAsync(new IPEndPoint(proxyIp, proxyUri.Port), CancellationToken.None).AsTask();
+            return connectTask.Wait(TimeSpan.FromSeconds(1)) && socket.Connected;
+        }
+        catch
+        {
+            return true; // 探测本身失败时不应阻塞启动。
+        }
+    }
+
+    /// <summary>
+    /// 等待网络与系统代理就绪，最多等待约 60 秒；就绪时立即返回 <see langword="true"/>。
+    /// </summary>
+    static async Task<bool> WaitForNetworkReadyAsync(TimeSpan? timeout = null)
+    {
+        timeout ??= TimeSpan.FromSeconds(60d);
+        var stopwatch = Stopwatch.StartNew();
+        while (true)
+        {
+            if (IsNetworkReady())
+                return true;
+            if (stopwatch.Elapsed >= timeout.Value)
+                return false;
+            await Task.Delay(1000).ConfigureAwait(false);
+        }
+    }
+
+    bool networkRecoveryRegistered;
+
+    /// <summary>
+    /// 加速启动时网络仍未就绪，注册一次性的网络恢复回调，待其就绪后自动重启加速。
+    /// </summary>
+    void RegisterNetworkRecovery()
+    {
+        if (networkRecoveryRegistered)
+            return;
+        networkRecoveryRegistered = true;
+        NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
+    }
+
+    void UnregisterNetworkRecovery()
+    {
+        if (!networkRecoveryRegistered)
+            return;
+        networkRecoveryRegistered = false;
+        NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
+    }
+
+    async void OnNetworkAddressChanged(object? sender, EventArgs e)
+    {
+        try
+        {
+            if (!IsNetworkReady())
+                return;
+
+            // 网络刚恢复时系统可能仍在初始化，稍后复检一次。
+            await Task.Delay(3000).ConfigureAwait(false);
+            if (!IsNetworkReady())
+                return;
+
+            UnregisterNetworkRecovery();
+
+            await MainThread2.InvokeOnMainThreadAsync(async () =>
+            {
+                if (!ProxyStatus)
+                    return;
+                Log.Warn(nameof(ProxyService), "Network became ready after proxy startup; restarting accelerator.");
+                await StartOrStopProxyService(false);
+                await StartOrStopProxyService(true);
+            });
+        }
+        catch (Exception ex)
+        {
+            Log.Error(nameof(ProxyService), ex, nameof(OnNetworkAddressChanged));
+        }
+    }
+
+    /// <summary>
     /// Whether accelerator data and scripts finished initializing, independently of IPC readiness.
     /// </summary>
     public bool IsInitialized { get; private set; }
@@ -313,6 +411,17 @@ public sealed partial class ProxyService
 
         try
         {
+            // 开机自启时网络与系统代理可能尚未就绪：此时拉取加速配置、DoH 解析与写 hosts
+            // 都会失败，导致加速显示已开启但所有请求 502，必须手动重启加速才能恢复。
+            if (Startup.Instance.IsMinimize &&
+                IsProgramStartupRunProxy() &&
+                !await WaitForNetworkReadyAsync())
+            {
+                Log.Warn(nameof(ProxyService),
+                    "Network or system proxy is not ready at auto-start; the accelerator may stay unavailable until it becomes ready.");
+                RegisterNetworkRecovery();
+            }
+
             await InitializeAccelerateAsync();
         }
         catch (Exception ex)
@@ -649,6 +758,7 @@ public sealed partial class ProxyService
 
     public async ValueTask ExitAsync()
     {
+        UnregisterNetworkRecovery();
         scriptSubscriptions.Dispose();
         if (ProxyStatus)
         {

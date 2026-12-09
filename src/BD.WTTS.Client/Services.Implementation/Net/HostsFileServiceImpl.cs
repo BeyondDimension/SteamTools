@@ -6,7 +6,7 @@ using AppResources = BD.WTTS.Client.Resources.Strings;
 // ReSharper disable once CheckNamespace
 namespace BD.WTTS.Services.Implementation;
 
-internal sealed class HostsFileServiceImpl
+internal sealed partial class HostsFileServiceImpl
 #if (WINDOWS || MACCATALYST || MACOS || LINUX) && !(IOS || ANDROID)
     : IHostsFileService
 #endif
@@ -45,6 +45,59 @@ internal sealed class HostsFileServiceImpl
 #endif
 
     const string TAG = "HostsFileS";
+
+    /// <summary>
+    /// 刷新系统 DNS 缓存，使 hosts 文件的修改立即生效。
+    /// <para>
+    /// 开机自启等场景下系统 DNS 客户端可能忽略 hosts 文件的变更，
+    /// 导致加速域名仍被解析为旧地址（或残留缓存），此时必须主动刷新缓存。
+    /// </para>
+    /// </summary>
+    static void FlushDnsCache()
+    {
+#if WINDOWS
+        try
+        {
+            DnsFlushResolverCache();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(TAG, ex, nameof(FlushDnsCache));
+        }
+#elif MACOS || MACCATALYST
+        RunFlushDnsProcess("dscacheutil", "-flushcache");
+        RunFlushDnsProcess("killall", "-HUP mDNSResponder");
+#elif LINUX
+        RunFlushDnsProcess("resolvectl", "flush-caches");
+#endif
+    }
+
+#if WINDOWS
+    /// <summary>
+    /// 刷新系统 DNS 解析缓存
+    /// </summary>
+    [LibraryImport("dnsapi.dll", EntryPoint = "DnsFlushResolverCache", SetLastError = true)]
+    private static partial void DnsFlushResolverCache();
+#elif MACOS || MACCATALYST || LINUX
+    static void RunFlushDnsProcess(string fileName, string arguments)
+    {
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo(fileName, arguments)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            });
+            process?.WaitForExit(5000);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(TAG, ex, "FlushDnsCache fail, command: {0} {1}.", fileName, arguments);
+        }
+    }
+#endif
 
     async ValueTask<IHostsFileService?> GetPrivilegedThisAsync()
     {
@@ -789,7 +842,7 @@ internal sealed class HostsFileServiceImpl
         if (privilegedThis != null)
         {
             var r = await privilegedThis.UpdateHosts(ip, domain);
-            return GetOperationResultByIpcResult(r);
+            return FlushDnsIfSuccess(GetOperationResultByIpcResult(r));
         }
         var dict = new Dictionary<string, string>
             {
@@ -805,7 +858,7 @@ internal sealed class HostsFileServiceImpl
         if (privilegedThis != null)
         {
             var r = await privilegedThis.UpdateHosts(hosts);
-            return GetOperationResultByIpcResult(r);
+            return FlushDnsIfSuccess(GetOperationResultByIpcResult(r));
         }
         //var value = hosts.ToDictionary(k => k.domain, v => v.ip);
         var value = new Dictionary<string, string>();
@@ -823,13 +876,24 @@ internal sealed class HostsFileServiceImpl
         return new OperationResult(result);
     }
 
+    /// <summary>
+    /// hosts 文件变更成功后刷新系统 DNS 缓存，避免变更被系统 DNS 客户端忽略。
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static OperationResult FlushDnsIfSuccess(OperationResult result)
+    {
+        if (result.ResultType == OperationResultType.Success)
+            FlushDnsCache();
+        return result;
+    }
+
     public async Task<OperationResult> UpdateHosts(IReadOnlyDictionary<string, string> hosts)
     {
         var privilegedThis = await GetPrivilegedThisAsync();
         if (privilegedThis != null)
         {
             var r = await privilegedThis.UpdateHosts(hosts);
-            return GetOperationResultByIpcResult(r);
+            return FlushDnsIfSuccess(GetOperationResultByIpcResult(r));
         }
 
 #if WINDOWS
@@ -844,7 +908,7 @@ internal sealed class HostsFileServiceImpl
 #if WINDOWS
         StartWatcher();
 #endif
-        return Convert(result);
+        return FlushDnsIfSuccess(Convert(result));
     }
 
     public async Task<OperationResult> RemoveHosts(string ip, string domain)
@@ -853,14 +917,14 @@ internal sealed class HostsFileServiceImpl
         if (privilegedThis != null)
         {
             var r = await privilegedThis.RemoveHosts(ip, domain);
-            return GetOperationResultByIpcResult(r);
+            return FlushDnsIfSuccess(GetOperationResultByIpcResult(r));
         }
         var hosts = new Dictionary<string, string>
             {
                 { domain, ip },
             };
         var result = HandleHosts(isUpdateOrRemove: false, hosts);
-        return Convert(result);
+        return FlushDnsIfSuccess(Convert(result));
     }
 
     public async Task<OperationResult> RemoveHosts(string domain) => await RemoveHosts(string.Empty, domain);
@@ -871,14 +935,14 @@ internal sealed class HostsFileServiceImpl
         if (privilegedThis != null)
         {
             var r = await privilegedThis.RemoveHostsByTag();
-            return GetOperationResultByIpcResult(r);
+            return FlushDnsIfSuccess(GetOperationResultByIpcResult(r));
         }
 #if WINDOWS
         watcher?.Dispose();
         watcher = null;
 #endif
         var result = HandleHosts(isUpdateOrRemove: false);
-        return Convert(result);
+        return FlushDnsIfSuccess(Convert(result));
     }
 
     static IOperationResult<T> TryReadHosts<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] T>(Func<T> func, string methodName)
