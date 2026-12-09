@@ -95,10 +95,12 @@ partial class LinuxPlatformServiceImpl
         try
         {
             var mounts = File.Exists("/proc/mounts") ? File.ReadAllText("/proc/mounts") : null;
-            return LinuxCertificateTrustHelper.IsSystemStoreWritable(store, mounts);
+            return LinuxCertificateTrustHelper.IsSystemStoreWritable(
+                store, mounts, LinuxCertificateTrustHelper.ResolveDirectoryPath);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            Log.Warn(TAG, ex, "Could not determine whether the system certificate store is writable.");
             return true;
         }
     }

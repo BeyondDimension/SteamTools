@@ -10,39 +10,7 @@ partial class MacCatalystPlatformServiceImpl
     const string SecurityToolPath = "/usr/bin/security";
     const string SystemKeychainPath = "/Library/Keychains/System.keychain";
 
-    const string ExecuteAsAdministrator = """
-        on run argv
-            set commandLine to "/bin/sh -c " & quoted form of (item 1 of argv) & " watt-toolkit " & quoted form of (item 2 of argv)
-            try
-                do shell script commandLine with administrator privileges
-                return "ok"
-            on error errorMessage number errorNumber
-                if errorNumber is -128 then return "canceled"
-                error errorMessage number errorNumber
-            end try
-        end run
-        """;
-
-    // Use a root-owned temporary file so the selected certificate cannot change while authorization is pending.
-    const string InstallCertificateCommand = $$"""
-        set -e
-        cert_file=$(/usr/bin/mktemp /private/tmp/watt-toolkit-ca.XXXXXXXX)
-        trap '/bin/rm -f "$cert_file"' EXIT
-        printf '%s\n' "$1" > "$cert_file"
-        {{SecurityToolPath}} add-trusted-cert -d -r trustRoot -p ssl -k {{SystemKeychainPath}} "$cert_file"
-        """;
-
-    // When run as root, -t removes the administrator trust settings before deleting the item.
-    // Loop in case duplicate entries with the same SHA-256 hash exist in System.keychain.
-    const string RemoveCertificateCommand = $$"""
-        set -e
-        i=0
-        while {{SecurityToolPath}} find-certificate -a -Z {{SystemKeychainPath}} 2>/dev/null | /usr/bin/grep -iq "SHA-256 hash: $1"; do
-            i=$((i + 1))
-            [ "$i" -le 16 ] || exit 1
-            {{SecurityToolPath}} delete-certificate -t -Z "$1" {{SystemKeychainPath}}
-        done
-        """;
+    static readonly TimeSpan CertificateCommandTimeout = TimeSpan.FromMinutes(2);
 
     static bool IsValidRootCa(X509Certificate2 certificate)
     {
@@ -68,8 +36,38 @@ partial class MacCatalystPlatformServiceImpl
         if (IsCertificateTrusted(certificate))
             return true;
 
-        var result = RunCertificateCommand(InstallCertificateCommand, certificate.ExportCertificatePem());
-        return result is true ? IsCertificateTrusted(certificate) : result;
+        DirectoryInfo? directory = null;
+        string? path = null;
+        try
+        {
+            directory = Directory.CreateTempSubdirectory("wtts-cert-");
+            path = Path.Combine(directory.FullName, "certificate.cer");
+            File.WriteAllBytes(path, certificateDer);
+
+            var result = RunCertificateCommand(
+                "add-trusted-cert", "-d", "-r", "trustRoot", "-p", "ssl", "-p", "basic", "-p", "timestamping", "-k", SystemKeychainPath, path);
+            return result is true
+                ? WaitForCertificateChange(() => IsCertificateTrusted(certificate))
+                : result;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error(TAG, ex, "Could not prepare the certificate for installation.");
+            return false;
+        }
+        finally
+        {
+            try
+            {
+                if (path is not null)
+                    File.Delete(path);
+                directory?.Delete();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Warn(TAG, ex, "Could not clean up the temporary certificate.");
+            }
+        }
     }
 
     public bool? RemoveCertificate(byte[] certificateDer)
@@ -77,15 +75,28 @@ partial class MacCatalystPlatformServiceImpl
         using var certificate = X509CertificateLoader.LoadCertificate(certificateDer);
         var hash = certificate.GetCertHashString(HashAlgorithmName.SHA256);
 
-        if (IsInSystemKeychain(hash) is not { } exists)
-            return false;
-        if (exists)
+        for (var i = 0; i < 16; i++)
         {
-            var result = RunCertificateCommand(RemoveCertificateCommand, hash);
+            if (CountInSystemKeychain(hash) is not { } count)
+                return false;
+            if (count == 0)
+                break;
+
+            var result = RunCertificateCommand("delete-certificate", "-t", "-Z", hash, SystemKeychainPath);
             if (result is not true)
                 return result;
-            if (IsInSystemKeychain(hash) is not false)
+            if (!WaitForCertificateChange(() =>
+                {
+                    var remaining = CountInSystemKeychain(hash);
+                    return remaining is null ? null : remaining < count;
+                }))
                 return false;
+        }
+
+        if (CountInSystemKeychain(hash) is not 0)
+        {
+            Log.Error(TAG, "Could not remove all matching certificates from the system keychain.");
+            return false;
         }
 
         // If the certificate is still trusted (e.g. manually imported into the user's login keychain), try cleaning it there too.
@@ -95,7 +106,7 @@ partial class MacCatalystPlatformServiceImpl
         return !IsCertificateTrusted(certificate);
     }
 
-    static bool? IsInSystemKeychain(string hash)
+    static int? CountInSystemKeychain(string hash)
     {
         var inspection = RunCertificateProcess(SecurityToolPath, TimeSpan.FromSeconds(10),
             "find-certificate", "-a", "-Z", SystemKeychainPath);
@@ -105,7 +116,8 @@ partial class MacCatalystPlatformServiceImpl
             return null;
         }
 
-        return MacCertificateTrustHelper.ContainsSha256Hash(inspection.Output, hash);
+        return inspection.Output.Split('\n')
+            .Count(line => MacCertificateTrustHelper.ContainsSha256Hash(line, hash));
     }
 
     static void TryRemoveFromLoginKeychain(string hash)
@@ -129,17 +141,45 @@ partial class MacCatalystPlatformServiceImpl
         return trusted;
     }
 
-    static bool? RunCertificateCommand(string command, string value)
+    static bool? RunCertificateCommand(params string[] arguments)
     {
-        var result = RunCertificateProcess("/usr/bin/osascript", TimeSpan.FromMinutes(2),
-            "-e", ExecuteAsAdministrator, "--", command, value);
-        if (result.ExitCode != 0)
+        using var authorization = Security.Authorization.Create(AuthorizationFlags.Defaults);
+        if (authorization is null)
         {
-            Log.Error(TAG, $"Could not update the system keychain ({result.ExitCode}): {result.Error.Trim()}");
+            Log.Error(TAG, "Could not create authorization for the system keychain.");
             return false;
         }
 
-        return MacCertificateTrustHelper.ParseAdminScriptOutput(result.Output);
+#pragma warning disable CA1422 // Use the legacy authorization mechanism for macOS certificate operations.
+        var status = authorization.ExecuteWithPrivileges(SecurityToolPath, AuthorizationFlags.Defaults, arguments);
+#pragma warning restore CA1422
+        if (status == (int)AuthorizationStatus.Canceled)
+            return null;
+        if (status != 0)
+        {
+            Log.Error(TAG, $"Could not authorize the system keychain command ({status}).");
+            return false;
+        }
+
+        return true;
+    }
+
+    static bool WaitForCertificateChange(Func<bool?> isComplete)
+    {
+        // ExecuteWithPrivileges reports process launch, not the command's exit status.
+        var elapsed = Stopwatch.StartNew();
+        while (elapsed.Elapsed < CertificateCommandTimeout)
+        {
+            var result = isComplete();
+            if (result is null)
+                return false;
+            if (result is true)
+                return true;
+            Thread.Sleep(TimeSpan.FromSeconds(1));
+        }
+
+        Log.Error(TAG, "The system keychain command did not complete successfully within two minutes.");
+        return false;
     }
 
     static (int ExitCode, string Output, string Error) RunCertificateProcess(
