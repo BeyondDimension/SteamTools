@@ -15,14 +15,14 @@ partial class LinuxPlatformServiceImpl
     {
         await Task.Delay(waitSecond);
         RunShell(nameof(IPlatformService.SystemSleep),
-            $"echo \"{SystemUserPassword}\" | sudo sh -c \" echo mem > /sys/pwoer/state\"");
+            $"echo \"{SystemUserPassword}\" | sudo sh -c \" echo mem > /sys/power/state\"");
     }
 
     async void IPlatformService.SystemHibernate(int waitSecond)
     {
         await Task.Delay(waitSecond);
         RunShell(nameof(IPlatformService.SystemHibernate),
-            $"echo \"{SystemUserPassword}\" | sudo sh -c \" echo disk > /sys/pwoer/state\"");
+            $"echo \"{SystemUserPassword}\" | sudo sh -c \" echo disk > /sys/power/state\"");
     }
 
     static string RunShell(string shellCallName, string shell)
