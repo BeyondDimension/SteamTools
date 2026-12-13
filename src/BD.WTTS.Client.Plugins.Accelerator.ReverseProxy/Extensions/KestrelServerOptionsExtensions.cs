@@ -29,7 +29,7 @@ public static class KestrelServerOptionsExtensions
 
         options.Listen(IReverseProxyService.Constants.Instance.ProxyIp, httpProxyPort, listen =>
         {
-            listen.Protocols = HttpProtocols.Http1AndHttp2AndHttp3;
+            listen.Protocols = HttpProtocols.Http1;
             var proxyMiddleware = options.ApplicationServices.GetRequiredService<HttpProxyMiddleware>();
             var tunnelPassThroughMiddleware = options.ApplicationServices.GetRequiredService<TunnelPassThroughMiddleware>();
             var tunnelMiddleware = options.ApplicationServices.GetRequiredService<TunnelMiddleware>();
@@ -120,7 +120,7 @@ public static class KestrelServerOptionsExtensions
         var httpsPort = IReverseProxyConfig.HttpsPort;
         options.Listen(IReverseProxyService.Constants.Instance.ProxyIp, httpsPort, listen =>
         {
-            listen.Protocols = HttpProtocols.Http1AndHttp2AndHttp3;
+            listen.Protocols = HttpProtocols.Http1;
             listen.UseFlowAnalyze();
             listen.UseTls();
         });
