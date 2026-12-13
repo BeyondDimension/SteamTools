@@ -93,30 +93,32 @@ public static class KestrelServerOptionsExtensions
     /// 监听 HTTP 反向代理
     /// </summary>
     /// <param name="options"></param>
+    /// <param name="httpPort">监听端口，为 <see langword="null"/> 时使用 <see cref="IReverseProxyConfig.HttpPort"/> 自动选择的可用端口</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void ListenHttpReverseProxy(this KestrelServerOptions options)
+    public static void ListenHttpReverseProxy(this KestrelServerOptions options, int? httpPort = null)
     {
-        var httpPort = IReverseProxyConfig.HttpPort;
-        options.Listen(IReverseProxyService.Constants.Instance.ProxyIp, httpPort);
+        var port = httpPort ?? IReverseProxyConfig.HttpPort;
+        options.Listen(IReverseProxyService.Constants.Instance.ProxyIp, port);
 
         var logger = options.GetLogger();
         logger.LogInformation(
             "Listened http://{ProxyIp}:{httpPort}, HTTP reverse proxy service startup completed.",
-            IReverseProxyService.Constants.Instance.ProxyIp, httpPort);
+            IReverseProxyService.Constants.Instance.ProxyIp, port);
     }
 
     /// <summary>
     /// 监听 HTTPS 反向代理
     /// </summary>
     /// <param name="options"></param>
+    /// <param name="httpsPort">监听端口，为 <see langword="null"/> 时使用 <see cref="IReverseProxyConfig.HttpsPort"/> 自动选择的可用端口</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void ListenHttpsReverseProxy(this KestrelServerOptions options)
+    public static void ListenHttpsReverseProxy(this KestrelServerOptions options, int? httpsPort = null)
     {
         var domainResolver = options.ApplicationServices.GetRequiredService<IDomainResolver>();
         domainResolver.CheckIpv6SupportAsync();
 
-        var httpsPort = IReverseProxyConfig.HttpsPort;
-        options.Listen(IReverseProxyService.Constants.Instance.ProxyIp, httpsPort, listen =>
+        var port = httpsPort ?? IReverseProxyConfig.HttpsPort;
+        options.Listen(IReverseProxyService.Constants.Instance.ProxyIp, port, listen =>
         {
             listen.Protocols = HttpProtocols.Http1AndHttp2AndHttp3;
             listen.UseFlowAnalyze();
@@ -126,7 +128,7 @@ public static class KestrelServerOptionsExtensions
         var logger = options.GetLogger();
         logger.LogInformation(
             "Listened https://{ProxyIp}:{httpsPort}, HTTPS reverse proxy service startup completed.",
-            IReverseProxyService.Constants.Instance.ProxyIp, httpsPort);
+            IReverseProxyService.Constants.Instance.ProxyIp, port);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

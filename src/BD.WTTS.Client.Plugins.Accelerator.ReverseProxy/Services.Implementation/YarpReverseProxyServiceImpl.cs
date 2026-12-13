@@ -213,9 +213,15 @@ sealed partial class YarpReverseProxyServiceImpl : ReverseProxyServiceImpl, IRev
                 }
                 else
                 {
-                    options.ListenHttpsReverseProxy();
+                    // Hosts 模式通过 Hosts 记录访问，记录只映射 IP、不携带端口，客户端只会访问 443/80 默认端口，
+                    // 若沿用 IReverseProxyConfig 自动挑选的端口（443 被占用时会变成 444 等）加速将不生效，因此固定端口；
+                    // 其他模式（阻包拦截等）由自身完成端口重定向，仍沿用自动选择的可用端口。
+                    var isHostsMode = ProxyMode is ProxyMode.Hosts;
+                    int? httpsPort = isHostsMode ? 443 : null;
+                    int? httpPort = isHostsMode ? 80 : null;
+                    options.ListenHttpsReverseProxy(httpsPort);
                     if (EnableHttpProxyToHttps)
-                        options.ListenHttpReverseProxy();
+                        options.ListenHttpReverseProxy(httpPort);
                 }
             });
 
