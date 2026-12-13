@@ -17,7 +17,18 @@ static class TlsInvadeMiddleware
     public static async Task InvokeAsync(ConnectionDelegate next, ConnectionContext context)
     {
         // 连接不是 tls
-        if (await IsTlsConnectionAsync(context) == false)
+        bool? tls;
+        try
+        {
+            tls = await IsTlsConnectionAsync(context);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        if (tls == null)
+            return;
+        if (!tls.Value)
         {
             // 没有任何 tls 中间件执行过
             if (context.Features.Get<ITlsConnectionFeature>() == null)
@@ -34,19 +45,14 @@ static class TlsInvadeMiddleware
     /// </summary>
     /// <param name="context"></param>
     /// <returns></returns>
-    static async Task<bool> IsTlsConnectionAsync(ConnectionContext context)
+    static async Task<bool?> IsTlsConnectionAsync(ConnectionContext context)
     {
-        try
-        {
-            var result = await context.Transport.Input.ReadAtLeastAsync(2, context.ConnectionClosed);
-            var state = IsTlsProtocol(result);
-            context.Transport.Input.AdvanceTo(result.Buffer.Start);
-            return state;
-        }
-        catch
-        {
-            return false;
-        }
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.ConnectionClosed);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        var result = await context.Transport.Input.ReadAtLeastAsync(2, timeout.Token);
+        bool? state = result.IsCanceled || result.Buffer.Length < 2 ? null : IsTlsProtocol(result);
+        context.Transport.Input.AdvanceTo(result.Buffer.Start);
+        return state;
 
         static bool IsTlsProtocol(ReadResult result)
         {

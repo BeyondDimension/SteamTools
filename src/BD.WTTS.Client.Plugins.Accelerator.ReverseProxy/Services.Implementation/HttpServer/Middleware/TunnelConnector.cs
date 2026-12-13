@@ -27,16 +27,16 @@ sealed class TunnelConnector
     /// <param name="cancellationToken"></param>
     /// <returns></returns>
     /// <exception cref="AggregateException"></exception>
-    public async Task<Stream> CreateConnectionAsync(HostString host, CancellationToken cancellationToken)
+    public async Task<NetworkStream> CreateConnectionAsync(HostString host, CancellationToken cancellationToken)
     {
         var innerExceptions = new List<Exception>();
         await foreach (var endPoint in GetUpstreamEndPointsAsync(host, cancellationToken))
         {
-            var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
+            var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
             try
             {
-                using var timeoutTokenSource = new CancellationTokenSource(connectTimeout);
-                using var linkedTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutTokenSource.Token);
+                using var linkedTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                linkedTokenSource.CancelAfter(connectTimeout);
                 await socket.ConnectAsync(endPoint, linkedTokenSource.Token);
                 return new NetworkStream(socket, ownsSocket: true);
             }

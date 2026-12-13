@@ -9,6 +9,22 @@ internal enum CertificateTrustStatus
 
 internal static class CertificateValidation
 {
+    internal static async Task WaitForExpiryAsync(DateTimeOffset expires, TimeProvider clock, CancellationToken token)
+    {
+        // 证书有效期超过单个定时器的范围。分段等待，每次醒来都按当前时间重算。
+        var day = TimeSpan.FromDays(1);
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            var remaining = expires - clock.GetUtcNow();
+            if (remaining <= TimeSpan.Zero)
+                return;
+            var delay = remaining > day ? day : remaining;
+            await Task.Delay(delay < TimeSpan.FromMilliseconds(1) ? TimeSpan.FromMilliseconds(1) : delay, clock, token)
+                .ConfigureAwait(false);
+        }
+    }
+
     internal static bool IsTimeValid(X509Certificate2 certificate, DateTimeOffset? utcNow = null)
     {
         var now = (utcNow ?? DateTimeOffset.UtcNow).UtcDateTime;

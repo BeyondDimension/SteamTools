@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Caching.Memory;
 using Ae.Dns.Protocol;
 using Ae.Dns.Protocol.Records;
 using static BD.WTTS.Services.IDnsAnalysisService;
@@ -13,7 +14,7 @@ sealed class DnsDohAnalysisService : GeneralHttpClientFactory, IDisposable
 
     protected override string? DefaultClientName => TAG;
 
-    readonly ConcurrentDictionary<(Uri Server, string Host, DnsQueryType Type), IPAddressResult> Cache = new();
+    readonly MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = 4096 });
     readonly ConcurrentDictionary<Uri, Lazy<HttpClient>> dnsClients = new();
 
     public DnsDohAnalysisService(
@@ -30,7 +31,7 @@ sealed class DnsDohAnalysisService : GeneralHttpClientFactory, IDisposable
             if (client.IsValueCreated)
                 client.Value.Dispose();
         dnsClients.Clear();
-        Cache.Clear();
+        cache.Dispose();
     }
 
     public const string DefaultDohAddres = "https://doh.pub/dns-query";
@@ -46,13 +47,18 @@ sealed class DnsDohAnalysisService : GeneralHttpClientFactory, IDisposable
     HttpClient GetDnsHttpClient(Uri server) => dnsClients.GetOrAdd(server, static _ =>
         new Lazy<HttpClient>(static () =>
         {
-            var handler = new HttpClientHandler
+            var handler = new SocketsHttpHandler
             {
                 UseCookies = false,
                 UseProxy = false,
                 Proxy = HttpNoProxy.Instance,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5),
             };
-            return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(3) };
+            return new HttpClient(handler)
+            {
+                Timeout = TimeSpan.FromSeconds(3),
+                MaxResponseContentBufferSize = ushort.MaxValue,
+            };
         })).Value;
 
     async Task<DnsMessage> QueryServerAsync(Uri server, string host, DnsQueryType queryType, CancellationToken cancellationToken)
@@ -108,9 +114,9 @@ sealed class DnsDohAnalysisService : GeneralHttpClientFactory, IDisposable
     async Task<IPAddress[]> Query(Uri server, string host, DnsQueryType queryType, bool useCache, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var key = (server, host, queryType);
-        if (useCache && Cache.TryGetValue(key, out var cached) && DateTimeOffset.UtcNow < cached.ExpiresAt)
-            return cached.IPAddresses;
+        var key = (server, host.ToLowerInvariant(), queryType);
+        if (useCache && cache.TryGetValue(key, out IPAddress[]? cached) && cached != null)
+            return cached;
 
         var answer = await QueryServerAsync(server, host, queryType, cancellationToken);
         var addresses = answer.Answers.Select(x => x.Resource).OfType<DnsIpAddressResource>().Select(x => x.IPAddress).ToArray();
@@ -118,20 +124,13 @@ sealed class DnsDohAnalysisService : GeneralHttpClientFactory, IDisposable
         {
             var seconds = Math.Min((double)answer.Answers.Min(static record => record.TimeToLive), TTL.TotalSeconds);
             if (seconds > 0)
-            {
-                if (Cache.Count >= 4096)
-                    Cache.Clear();
-                Cache[key] = new() { IPAddresses = addresses, ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(seconds) };
-            }
+                cache.Set(key, addresses, new MemoryCacheEntryOptions
+                {
+                    Size = 1,
+                    AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(seconds),
+                });
         }
         return addresses;
-    }
-
-    readonly record struct IPAddressResult
-    {
-        public IPAddress[] IPAddresses { get; init; }
-
-        public DateTimeOffset ExpiresAt { get; init; }
     }
 
     /// <summary>
@@ -144,19 +143,28 @@ sealed class DnsDohAnalysisService : GeneralHttpClientFactory, IDisposable
     public async IAsyncEnumerable<IPAddress> DohAnalysisDomainIpAsync(string? dohAddres, string hostNameOrAddress, bool isIPv6, bool useCache = true, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var server = GetDohAddres(dohAddres);
-        IPAddress[] result = Array.Empty<IPAddress>();
+        var ipv4 = Query(server, hostNameOrAddress, DnsQueryType.A, useCache, cancellationToken);
         if (isIPv6)
         {
+            // 同时查询两种地址，避免有 AAAA 记录但 IPv6 链路不通时丢失 IPv4 候选。
+            var ipv6 = Query(server, hostNameOrAddress, DnsQueryType.AAAA, useCache, cancellationToken);
             try
             {
-                result = await Query(server, hostNameOrAddress, DnsQueryType.AAAA, useCache, cancellationToken);
+                await Task.WhenAll(ipv6, ipv4);
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-            catch (Exception) { }
+            catch (Exception) when (!cancellationToken.IsCancellationRequested &&
+                (ipv4.IsCompletedSuccessfully || (ipv6.IsCompletedSuccessfully && ipv6.Result.Length > 0)))
+            {
+                // 单一地址族查询失败时仍可使用另一组结果。
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            if (ipv6.IsCompletedSuccessfully)
+                foreach (var item in await ipv6)
+                    yield return item;
+            if (!ipv4.IsCompletedSuccessfully)
+                yield break;
         }
-        if (result.Length == 0)
-            result = await Query(server, hostNameOrAddress, DnsQueryType.A, useCache, cancellationToken);
-        foreach (var item in result)
+        foreach (var item in await ipv4)
             yield return item;
     }
 }

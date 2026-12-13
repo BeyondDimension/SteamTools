@@ -401,11 +401,7 @@ partial class ProxyService
                 break;
 #endif
         }
-#if MACOS
-        reverseProxyService.StopProxyAsync().GetAwaiter(); // 停止代理服务
-#else
         await reverseProxyService.StopProxyAsync(); // 停止代理服务
-#endif
         StopTimer(); // 停止 UI 计时器
         traySession = null;
         return default;

@@ -150,6 +150,30 @@ public sealed class DnsDohAnalysisTest
     }
 
     [Test]
+    public async Task DohKeepsAnIpv4CandidateWhenIpv6IsAdvertised()
+    {
+        const string server = "https://working.invalid/dns-query";
+        using var doh = new DnsDohAnalysisService(NullLoggerFactory.Instance, null!, null!);
+        AddServer(doh, server, new DnsHandler("dual", [], HttpStatusCode.OK, true, ipv6: true));
+        var result = await doh.DohAnalysisDomainIpAsync(server, "dual.test", true).ToArrayAsync();
+        Assert.That(result, Is.EqualTo(new[] { IPAddress.Parse("2001:db8::1"), IPAddress.Parse("203.0.113.17") }));
+    }
+
+    [Test]
+    public async Task DohCacheAtCapacityKeepsRecentlyAddedNames()
+    {
+        const string server = "https://working.invalid/dns-query";
+        using var doh = new DnsDohAnalysisService(NullLoggerFactory.Instance, null!, null!);
+        var calls = new List<string>();
+        AddServer(doh, server, new DnsHandler("working", calls, HttpStatusCode.OK, true, ttl: 240));
+        for (var i = 0; i <= 4096; ++i)
+            await doh.DohAnalysisDomainIpAsync(server, $"site{i}.test", false).ToArrayAsync();
+        var before = calls.Count;
+        await doh.DohAnalysisDomainIpAsync(server, "site4095.test", false).ToArrayAsync();
+        Assert.That(calls, Has.Count.EqualTo(before));
+    }
+
+    [Test]
     public async Task EmptyIpv6AnswerFallsBackToIpv4()
     {
         var calls = new List<string>();
@@ -274,40 +298,47 @@ public sealed class DnsDohAnalysisTest
         }
     }
 
-    static byte[] CreateResponse(byte[] query, bool answer, byte lastOctet = 17, byte ttl = 60)
+    static byte[] CreateResponse(byte[] query, bool answer, byte lastOctet = 17, byte ttl = 60, bool ipv6 = false)
     {
         var end = 12;
         while (query[end] != 0)
             end += query[end] + 1;
         end += 5;
         var isIpv4 = query[end - 3] == 1;
-        var data = new byte[end + (answer && isIpv4 ? 16 : 0)];
+        var hasIpv6 = !isIpv4 && ipv6 && answer;
+        var data = new byte[end + (answer && isIpv4 ? 16 : hasIpv6 ? 28 : 0)];
         Array.Copy(query, data, end);
         data[2] = 0x81;
         data[3] = 0x80;
         data[6] = 0;
-        data[7] = (byte)(answer && isIpv4 ? 1 : 0);
+        data[7] = (byte)(answer && (isIpv4 || hasIpv6) ? 1 : 0);
         data[8] = data[9] = data[10] = data[11] = 0;
         if (answer && isIpv4)
         {
             byte[] record = [0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, ttl, 0, 4, 203, 0, 113, lastOctet];
             record.CopyTo(data, end);
         }
+        if (hasIpv6)
+        {
+            byte[] record = [0xc0, 0x0c, 0, 28, 0, 1, 0, 0, 0, ttl, 0, 16, .. IPAddress.Parse("2001:db8::1").GetAddressBytes()];
+            record.CopyTo(data, end);
+        }
         return data;
     }
 
-    sealed class DnsHandler(string name, List<string> calls, HttpStatusCode status, bool answer = false, Action? onCall = null, byte ttl = 60, Func<byte>? address = null, Action<HttpRequestMessage>? inspect = null) : HttpMessageHandler
+    sealed class DnsHandler(string name, List<string> calls, HttpStatusCode status, bool answer = false, Action? onCall = null, byte ttl = 60, Func<byte>? address = null, Action<HttpRequestMessage>? inspect = null, bool ipv6 = false) : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            calls.Add(name);
+            lock (calls)
+                calls.Add(name);
             onCall?.Invoke();
             inspect?.Invoke(request);
             if (status != HttpStatusCode.OK)
                 return new HttpResponseMessage(status);
 
             var query = await request.Content!.ReadAsByteArrayAsync(cancellationToken);
-            var data = CreateResponse(query, answer, address?.Invoke() ?? 17, ttl);
+            var data = CreateResponse(query, answer, address?.Invoke() ?? 17, ttl, ipv6);
             var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(data) };
             response.Content.Headers.ContentType = new MediaTypeHeaderValue("application/dns-message");
             return response;

@@ -12,8 +12,6 @@ sealed class HttpLocalRequestMiddleware
     readonly IReverseProxyConfig reverseProxyConfig;
     readonly CookieHttpClient cookieHttpClient;
 
-    HttpClient HttpClient => cookieHttpClient.HttpClient;
-
     public HttpLocalRequestMiddleware(
         IReverseProxyConfig reverseProxyConfig,
         CookieHttpClient cookieHttpClient)
@@ -133,34 +131,11 @@ sealed class HttpLocalRequestMiddleware
                 return;
             }
 
-            var method = context.Request.Method;
-            var methodObj = method switch
+            var isPost = HttpMethods.IsPost(context.Request.Method);
+            if (!isPost && !HttpMethods.IsGet(context.Request.Method))
             {
-                "GET" => HttpMethod.Get,
-                "PUT" => HttpMethod.Put,
-                "POST" => HttpMethod.Post,
-                "DELETE" => HttpMethod.Delete,
-                "HEAD" => HttpMethod.Head,
-                "OPTIONS" => HttpMethod.Options,
-                "TRACE" => HttpMethod.Trace,
-                "PATCH" => HttpMethod.Patch,
-                "CONNECT" => HttpMethod.Connect,
-                _ => TryParse(method),
-            };
-            if (methodObj == null)
+                context.Response.StatusCode = StatusCodes.Status500InternalServerError;
                 return;
-
-            static HttpMethod? TryParse(string method)
-            {
-                try
-                {
-                    return new HttpMethod(method.ToUpperInvariant());
-                }
-                catch
-                {
-
-                }
-                return null;
             }
 
             context.Response.Headers.AccessControlAllowOrigin = context.Request.Headers.Origin.Count == 0 ? "*" : context.Request.Headers.Origin;
@@ -168,82 +143,38 @@ sealed class HttpLocalRequestMiddleware
             context.Response.Headers.AccessControlAllowMethods = "*";
             context.Response.Headers.AccessControlAllowCredentials = "true";
 
-            //if (cookie != null)
-            //    context.Response.Cookies.Append(cookie);
-
-            if (context.Request.ContentType != null)
-                context.Response.Headers.ContentType = context.Request.ContentType;
-
-            async Task SendAsync()
+            using var request = new HttpRequestMessage(isPost ? HttpMethod.Post : HttpMethod.Get, requestUri);
+            if (isPost)
             {
-                var method = context.Request.Method;
-                var hasReqContent = !HttpMethods.IsGet(method) && context.Request.ContentLength > 0;
-                var req = new HttpRequestMessage
-                {
-                    RequestUri = requestUri,
-                    Method = methodObj,
-                    Content = hasReqContent ? new StreamContent(context.Request.Body) : null,
-                };
-                foreach (var item in context.Request.Headers)
-                {
-                    var headers = item.Key.ToLower();
-                    if (headers.EndsWith("-steamtool"))
-                    {
-
-                        if (headers.Equals("cookie", StringComparison.OrdinalIgnoreCase))
-                        {
-                            CookieHttpClient.CookieContainer.Add(new Cookie
-                            {
-                                CommentUri = requestUri,
-                                Domain = requestUri.Host,
-                                Value = item.Value
-                            });
-                        }
-                        if (headers.Equals("referer", StringComparison.OrdinalIgnoreCase))
-                        {
-                            var refererUri = new Uri(item.Value.ToString());
-                            req.Headers.Referrer = refererUri;
-                        }
-                        req.Headers.TryAddWithoutValidation(item.Key.TrimEnd("-steamtool"), (IEnumerable<string?>)item.Value);
-                    }
-                }
-                req.Headers.UserAgent.ParseAdd(context.Request.Headers.UserAgent);
-                if (hasReqContent)
-                {
-                    req.Content!.Headers.ContentType = MediaTypeHeaderValue.Parse(context.Request.ContentType.ThrowIsNull());
-                    req.Content.Headers.ContentLength = context.Request.ContentLength;
-                }
-                var rsp = await HttpClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, context.RequestAborted).ConfigureAwait(false);
-                if (rsp.IsSuccessStatusCode && rsp.Content != null)
-                {
-                    context.Response.StatusCode = StatusCodes.Status200OK;
-                    using var body = await rsp.Content.ReadAsStreamAsync(context.RequestAborted);
-                    await body.CopyToAsync(context.Response.BodyWriter.AsStream(), context.RequestAborted);
-                }
-                else
-                {
-                    context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-                    return;
-                }
+                // HttpRequestMessage 释放自身内容时，不应关闭 Kestrel 持有的请求管道。
+                request.Content = new StreamContent(context.Request.BodyReader.AsStream(leaveOpen: true));
+                if (MediaTypeHeaderValue.TryParse(context.Request.ContentType, out var contentType))
+                    request.Content.Headers.ContentType = contentType;
+                request.Content.Headers.ContentLength = context.Request.ContentLength;
             }
 
-            if (HttpMethods.IsGet(context.Request.Method))
+            const string suffix = "-steamtool";
+            foreach (var header in context.Request.Headers)
             {
-                await SendAsync();
+                if (header.Key.Length > suffix.Length && header.Key.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                    request.Headers.TryAddWithoutValidation(header.Key[..^suffix.Length], (IEnumerable<string?>)header.Value);
+            }
+            request.Headers.TryAddWithoutValidation("User-Agent", (IEnumerable<string?>)context.Request.Headers.UserAgent);
+
+            using var client = cookieHttpClient.HttpClient;
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, context.RequestAborted);
+            if (!response.IsSuccessStatusCode)
+            {
+                context.Response.StatusCode = StatusCodes.Status500InternalServerError;
                 return;
             }
-            else if (HttpMethods.IsPost(context.Request.Method))
-            {
-                if (context.Request.ContentLength > 0)
-                {
-                    await SendAsync();
-                    return;
-                }
-            }
 
-            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            context.Response.StatusCode = StatusCodes.Status200OK;
+            context.Response.ContentType = response.Content.Headers.ContentType?.ToString() ?? context.Request.ContentType;
+            await response.Content.CopyToAsync(context.Response.Body, context.RequestAborted);
         }
-        catch (Exception error)
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { }
+        catch (Exception error) when (!context.Response.HasStarted && !context.RequestAborted.IsCancellationRequested)
         {
             context.Response.StatusCode = StatusCodes.Status500InternalServerError;
             await context.Response.WriteAsync(error.Message, context.RequestAborted);

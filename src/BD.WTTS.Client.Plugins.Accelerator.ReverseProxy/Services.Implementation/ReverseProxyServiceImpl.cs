@@ -142,7 +142,7 @@ abstract class ReverseProxyServiceImpl : IReverseProxySettings
         Log.Error(TAG, exception, "OnException");
     }
 
-    public async Task<StartProxyResult> StartProxyAsync(byte[] reverseProxySettings_)
+    protected async Task<StartProxyResult> StartFromSettingsAsync(byte[] reverseProxySettings_)
     {
         ReverseProxySettings reverseProxySettings;
         try
@@ -184,7 +184,7 @@ abstract class ReverseProxyServiceImpl : IReverseProxySettings
 
         reverseProxySettings.SetValue(this);
 
-        return await StartProxyImpl();
+        return await StartProxyImpl().ConfigureAwait(false);
     }
 
     protected virtual StartProxyResultCode CheckRootCertificate() => StartProxyResultCode.Ok;

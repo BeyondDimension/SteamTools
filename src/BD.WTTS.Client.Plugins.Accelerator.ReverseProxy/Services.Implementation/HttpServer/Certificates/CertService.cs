@@ -11,21 +11,15 @@ namespace BD.WTTS.Services.Implementation;
 sealed class CertService : IDisposable
 {
     readonly object caLock = new();
-    readonly IMemoryCache serverCertCache;
-    readonly ILogger<CertService> logger;
+    readonly MemoryCache serverCertCache = new(new MemoryCacheOptions { SizeLimit = 256 });
     readonly IReverseProxyConfig reverseProxyConfig;
     private X509Certificate2? caCert;
     private bool disposed;
 
     ReverseProxyServiceImpl ReverseProxyService => reverseProxyConfig.Service;
 
-    public CertService(
-        IMemoryCache serverCertCache,
-        ILogger<CertService> logger,
-        IReverseProxyConfig reverseProxyConfig)
+    public CertService(IReverseProxyConfig reverseProxyConfig)
     {
-        this.serverCertCache = serverCertCache;
-        this.logger = logger;
         this.reverseProxyConfig = reverseProxyConfig;
     }
 
@@ -54,53 +48,63 @@ sealed class CertService : IDisposable
         }
     }
 
-    X509Certificate2 GetSigningCaCertificate()
+    public X509Certificate2 GetOrCreateServerCert(string? domain)
     {
+        var host = string.IsNullOrWhiteSpace(domain) ? "localhost" : domain.ToLowerInvariant();
+        Lazy<X509Certificate2> pending;
         lock (caLock)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            if (caCert is null || !CertificateValidation.IsTimeValid(caCert))
+            if (!serverCertCache.TryGetValue(host, out Lazy<X509Certificate2>? cached) || cached == null)
             {
-                caCert?.Dispose();
-                caCert = ReverseProxyService.CertificateManager.LoadSigningCertificate()
-                    ?? throw new InvalidOperationException("The accelerator root certificate has not been generated.");
+                if (caCert is null || !CertificateValidation.IsTimeValid(caCert))
+                {
+                    caCert?.Dispose();
+                    caCert = ReverseProxyService.CertificateManager.LoadSigningCertificate()
+                        ?? throw new InvalidOperationException("The accelerator root certificate has not been generated.");
+                }
+                // 同一主机只签发一次。昂贵的 RSA 密钥生成在锁外完成，其他主机可同时握手。
+                var signingCa = caCert;
+                var now = DateTimeOffset.UtcNow;
+                var expiry = new DateTimeOffset(signingCa.NotAfter.ToUniversalTime());
+                var notAfter = now.AddDays(CertificateConstants.CertificateValidDays);
+                cached = new Lazy<X509Certificate2>(() => CreateServerCert(signingCa, host, now.AddDays(-1), notAfter));
+                serverCertCache.Set(host, cached, new MemoryCacheEntryOptions
+                {
+                    Size = 1,
+                    SlidingExpiration = TimeSpan.FromMinutes(30),
+                    AbsoluteExpiration = expiry < notAfter ? expiry : notAfter,
+                });
             }
-            return caCert;
+            pending = cached;
+        }
+        try
+        {
+            return pending.Value;
+        }
+        catch
+        {
+            lock (caLock)
+                if (!disposed && serverCertCache.TryGetValue(host, out var current) && ReferenceEquals(current, pending))
+                    serverCertCache.Remove(host);
+            throw;
         }
     }
 
-    /// <summary>
-    /// 获取颁发给指定域名的证书
-    /// </summary>
-    /// <param name="domain"></param> 
-    /// <returns></returns>
-    public X509Certificate2? GetOrCreateServerCert(string? domain)
+    static X509Certificate2 CreateServerCert(X509Certificate2 signingCa, string host, DateTimeOffset notBefore, DateTimeOffset notAfter)
     {
-        var signingCa = GetSigningCaCertificate();
-        var host = string.IsNullOrWhiteSpace(domain) ? "localhost" : domain;
-        var key = $"{nameof(CertService)}:{signingCa.Thumbprint}:{host}";
-        return serverCertCache.GetOrCreate(key, GetOrCreateCert);
+        var dnBuilder = new X500DistinguishedNameBuilder();
+        dnBuilder.AddCommonName(host);
+        var subjectName = dnBuilder.Build();
 
-        X509Certificate2 GetOrCreateCert(ICacheEntry entry)
-        {
-            var now = DateTimeOffset.UtcNow;
-            var notBefore = now.AddDays(-1);
-            var notAfter = now.AddDays(CertificateConstants.CertificateValidDays);
+        using var serverCert = CertGenerator.CreateEndCertificate(
+            signingCa, subjectName, GetDomains(), notBefore, notAfter);
 
-            var dnBuilder = new X500DistinguishedNameBuilder();
-            dnBuilder.AddCommonName(host);
-            var subjectName = dnBuilder.Build();
-
-            using var serverCert = CertGenerator.CreateEndCertificate(
-                signingCa, subjectName, GetDomains(), notBefore, notAfter);
-            entry.SetAbsoluteExpiration(new DateTimeOffset(serverCert.NotAfter.ToUniversalTime(), TimeSpan.Zero));
-
-            // Linux can keep the leaf key entirely in memory; Windows SChannel and Apple Security need PKCS#12 re-import.
-            var flags = OperatingSystem.IsLinux()
-                ? X509KeyStorageFlags.EphemeralKeySet
-                : X509KeyStorageFlags.DefaultKeySet;
-            return LoadPkcs12AndZero(serverCert, flags);
-        }
+        // Linux can keep the leaf key entirely in memory; Windows SChannel and Apple Security need PKCS#12 re-import.
+        var flags = OperatingSystem.IsLinux()
+            ? X509KeyStorageFlags.EphemeralKeySet
+            : X509KeyStorageFlags.DefaultKeySet;
+        return LoadPkcs12AndZero(serverCert, flags);
     }
 
     static X509Certificate2 LoadPkcs12AndZero(X509Certificate2 certificate, X509KeyStorageFlags flags)
@@ -134,6 +138,11 @@ sealed class CertService : IDisposable
             if (disposed)
                 return;
             disposed = true;
+            // 淘汰时握手可能仍在使用证书，不能在淘汰回调中释放它。服务停止后释放剩余缓存。
+            foreach (var key in serverCertCache.Keys)
+                if (serverCertCache.TryGetValue(key, out Lazy<X509Certificate2>? item) && item?.IsValueCreated == true)
+                    item.Value.Dispose();
+            serverCertCache.Dispose();
             caCert?.Dispose();
             caCert = null;
         }

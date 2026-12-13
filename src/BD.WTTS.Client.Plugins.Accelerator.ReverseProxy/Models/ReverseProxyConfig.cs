@@ -6,8 +6,8 @@ namespace BD.WTTS.Models;
 sealed class ReverseProxyConfig : IReverseProxyConfig
 {
     readonly SortedDictionary<DomainPattern, IDomainConfig> domainConfigs;
-    readonly ICollection<KeyValuePair<DomainPattern, IScriptConfig>> scriptConfigs;
-    readonly ConcurrentDictionary<string, IDomainConfig?> domainConfigCache;
+    readonly List<ScriptRule> scriptConfigs;
+    readonly DomainConfigMatcher domainMatcher;
     readonly YarpReverseProxyServiceImpl reverseProxyService;
     // Populated before the host starts; requests only read this snapshot.
     readonly Dictionary<int, string> scriptsContent;
@@ -17,11 +17,11 @@ sealed class ReverseProxyConfig : IReverseProxyConfig
         this.reverseProxyService = reverseProxyService;
         domainConfigs = new();
         scriptsContent = new();
-        scriptConfigs = new List<KeyValuePair<DomainPattern, IScriptConfig>>();
+        scriptConfigs = new List<ScriptRule>();
         AddDomainConfigs(domainConfigs, reverseProxyService.ProxyDomains);
         AddScriptConfigs(scriptConfigs, reverseProxyService.Scripts);
         LoadScriptContent(scriptsContent, reverseProxyService.Scripts);
-        domainConfigCache = new();
+        domainMatcher = new(domainConfigs);
     }
 
     YarpReverseProxyServiceImpl IReverseProxyConfig.Service => reverseProxyService;
@@ -89,8 +89,10 @@ sealed class ReverseProxyConfig : IReverseProxyConfig
         return false;
     }
 
-    static void AddScriptConfigs(ICollection<KeyValuePair<DomainPattern, IScriptConfig>> dict,
-    IEnumerable<ScriptIPCDTO>? scripts)
+    readonly record struct ScriptRule(DomainPattern Pattern, DomainPattern? Exclude, IScriptConfig Script);
+
+    static void AddScriptConfigs(ICollection<ScriptRule> dict,
+        IEnumerable<ScriptIPCDTO>? scripts)
     {
         if (IReverseProxyService.Constants.Instance.IsEnableScript && scripts != null)
         {
@@ -100,12 +102,8 @@ sealed class ReverseProxyConfig : IReverseProxyConfig
                     .Where(rule => !string.IsNullOrWhiteSpace(rule)).Select(GetDomainPatternString));
                 if (domainNames.Length == 0)
                     continue;
-                //if (item.ExcludeDomainNamesArray.Any_Nullable())
-                //{
-                //    var domainNames2 = string.Join(DomainPattern.GeneralSeparator, item.ExcludeDomainNamesArray.Select(GetDomainPatternString));
-                //}
-
-                dict.Add(new KeyValuePair<DomainPattern, IScriptConfig>(new DomainPattern(domainNames) { Order = item.Order }, item));
+                IScriptConfig script = item;
+                dict.Add(new(new DomainPattern(domainNames) { Order = item.Order }, script.ExcludeDomainPattern, script));
             }
 
             static string GetDomainPatternString(string s)
@@ -119,63 +117,10 @@ sealed class ReverseProxyConfig : IReverseProxyConfig
         }
     }
 
-    //static void AddDomainConfigs(IDictionary<DomainPattern, IDomainConfig> dict, IReadOnlyDictionary<string, DomainConfig>? domainConfigs)
-    //{
-    //    if (domainConfigs != null)
-    //    {
-    //        foreach (var kv in domainConfigs)
-    //        {
-    //            dict.Add(new DomainPattern(kv.Key), kv.Value);
-    //        }
-    //    }
-    //}
-
-    ///// <summary>
-    ///// 配置转换
-    ///// </summary>
-    ///// <param name="domainConfigs"></param>
-    ///// <returns></returns>
-    //[Obsolete("use AddDomainConfigs")]
-    //static SortedDictionary<DomainPattern, IDomainConfig> ConvertDomainConfigs(IEnumerable<AccelerateProjectDTO>? domainConfigs)
-    //{
-    //    var result = new SortedDictionary<DomainPattern, IDomainConfig>();
-    //    if (domainConfigs != null)
-    //    {
-    //        foreach (var item in domainConfigs)
-    //        {
-    //            foreach (var domainName in item.DomainNamesArray)
-    //            {
-    //                result.Add(new DomainPattern(domainName), item);
-    //            }
-    //        }
-    //    }
-    //    return result;
-    //}
-
     public bool TryGetDomainConfig(string url, [MaybeNullWhen(false)] out IDomainConfig value)
     {
-        //value = domainConfigCache.GetOrAdd(domain.Host, GetDomainConfig);
-
-        var uri = new UriBuilder(url).Uri;
-
-        domainConfigCache.TryGetValue(uri.Host, out value);
-        if (value != null)
-            return true;
-
-        value = GetDomainConfig(url);
-        if (value == null)
-            return false;
-
-        domainConfigCache.TryAdd(uri.Host, value);
-        return true;
-
-        IDomainConfig? GetDomainConfig(string url)
-        {
-            foreach (var item in domainConfigs)
-                if (item.Key.IsMatch(url))
-                    return item.Value;
-            return null;
-        }
+        value = domainMatcher.Match(url);
+        return value != null;
     }
 
     public bool TryGetScriptConfig(string domain, [MaybeNullWhen(false)] out IEnumerable<IScriptConfig> value)
@@ -186,11 +131,12 @@ sealed class ReverseProxyConfig : IReverseProxyConfig
             return false;
         }
 
-        value = scriptConfigs.Where(item => item.Key.IsMatch(domain))
-                    .Where(item => item.Value.ExcludeDomainPattern?.IsMatch(domain) != true)
-                    .Select(item => item.Value);
-
-        return value.Any_Nullable();
+        List<IScriptConfig>? matches = null;
+        foreach (var item in scriptConfigs)
+            if (item.Pattern.IsMatch(domain) && item.Exclude?.IsMatch(domain) != true)
+                (matches ??= []).Add(item.Script);
+        value = matches;
+        return value != null;
     }
 
     public bool TryGetScriptContent(int lid, out string? content)

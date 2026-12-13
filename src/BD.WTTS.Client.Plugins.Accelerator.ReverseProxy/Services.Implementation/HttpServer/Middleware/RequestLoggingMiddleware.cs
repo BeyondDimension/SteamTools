@@ -1,3 +1,5 @@
+using RequestLogLevel = Microsoft.Extensions.Logging.LogLevel;
+
 // https://github.com/dotnetcore/FastGithub/blob/2.1.4/FastGithub.HttpServer/RequestLoggingMilldeware.cs
 
 // ReSharper disable once CheckNamespace
@@ -21,40 +23,41 @@ sealed class RequestLoggingMiddleware
     /// <param name="context"></param>
     /// <param name="next"></param>
     /// <returns></returns>
-    public async Task InvokeAsync(HttpContext context, RequestDelegate next)
+    public Task InvokeAsync(HttpContext context, RequestDelegate next)
+    {
+        if (!logger.IsEnabled(RequestLogLevel.Information) &&
+            !logger.IsEnabled(RequestLogLevel.Warning) &&
+            !logger.IsEnabled(RequestLogLevel.Error))
+            return next(context);
+        return LogRequestAsync(context, next);
+    }
+
+    async Task LogRequestAsync(HttpContext context, RequestDelegate next)
     {
         var feature = new RequestLoggingFeature();
         context.Features.Set<IRequestLoggingFeature>(feature);
-        var stopwatch = Stopwatch.StartNew();
-
-        try
-        {
-            await next(context);
-        }
-        finally
-        {
-            stopwatch.Stop();
-        }
-
-        if (feature.Enable == false)
-        {
+        var started = Stopwatch.GetTimestamp();
+        await next(context);
+        if (!feature.Enable)
             return;
-        }
 
+        var elapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         var request = context.Request;
         var response = context.Response;
         var exception = context.GetForwarderErrorFeature()?.Exception;
         if (exception == null)
         {
-            logger.LogInformation($"{request.Method} {request.Scheme}://{request.Host}{request.Path} responded {response.StatusCode} in {stopwatch.Elapsed.TotalMilliseconds} ms");
+            if (logger.IsEnabled(RequestLogLevel.Information))
+                logger.LogInformation($"{request.Method} {request.Scheme}://{request.Host}{request.Path} responded {response.StatusCode} in {elapsed} ms");
         }
         else if (IsError(exception))
         {
-            logger.LogError($"{request.Method} {request.Scheme}://{request.Host}{request.Path} responded {response.StatusCode} in {stopwatch.Elapsed.TotalMilliseconds} ms{Environment.NewLine}{exception}");
+            if (logger.IsEnabled(RequestLogLevel.Error))
+                logger.LogError($"{request.Method} {request.Scheme}://{request.Host}{request.Path} responded {response.StatusCode} in {elapsed} ms{Environment.NewLine}{exception}");
         }
-        else
+        else if (logger.IsEnabled(RequestLogLevel.Warning))
         {
-            logger.LogWarning($"{request.Method} {request.Scheme}://{request.Host}{request.Path} responded {response.StatusCode} in {stopwatch.Elapsed.TotalMilliseconds} ms{Environment.NewLine}{GetMessage(exception)}");
+            logger.LogWarning($"{request.Method} {request.Scheme}://{request.Host}{request.Path} responded {response.StatusCode} in {elapsed} ms{Environment.NewLine}{GetMessage(exception)}");
         }
     }
 
