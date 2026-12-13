@@ -5,6 +5,8 @@ public sealed class DownloadPageViewModel : ViewModelBase
     public static string DisplayName => Strings.GameList_SteamShutdown;
 
     private readonly ReadOnlyObservableCollection<SteamApp> _DownloadingApps;
+    readonly ObservableCollectionExtended<SteamApp> downloads = [];
+    readonly SerialDisposable downloadSubscription = new();
     private bool? isAllCheck;
     private bool changingSelection;
 
@@ -36,16 +38,22 @@ public sealed class DownloadPageViewModel : ViewModelBase
 
     public DownloadPageViewModel()
     {
-        SteamConnection.DownloadApps
+        _DownloadingApps = new(downloads);
+        downloadSubscription.AddTo(this);
+        ConnectDownloads();
+    }
+
+    void ConnectDownloads()
+    {
+        if (downloadSubscription.Disposable != null || Disposed) return;
+        var items = SteamConnection.DownloadApps
            .Connect()
            .Filter(p => p.IsDownloading)
-           .Sort(SortExpressionComparer<SteamApp>.Ascending(x => x.AppId).ThenBy(x => x.DisplayName))
            .ObserveOn(RxSchedulers.MainThreadScheduler)
-           .Bind(out _DownloadingApps)
-           .Subscribe()
-           .AddTo(this);
+           .SortAndBind(downloads, GameListDisplayHelper.CreateSortComparer(1))
+           .Subscribe();
 
-        DownloadingApps.ToObservableChangeSet()
+        var watches = DownloadingApps.ToObservableChangeSet()
             .AutoRefreshOnObservable(static app => app.ObserveValue(nameof(app.IsWatchDownloading), static x => x.IsWatchDownloading).Skip(1))
             .Subscribe(changes =>
             {
@@ -63,8 +71,8 @@ public sealed class DownloadPageViewModel : ViewModelBase
                 }
                 if (!changingSelection)
                     UpdateSelectionState();
-            })
-            .AddTo(this);
+            });
+        downloadSubscription.Disposable = new CompositeDisposable(items, watches);
         UpdateSelectionState();
     }
 
@@ -79,10 +87,18 @@ public sealed class DownloadPageViewModel : ViewModelBase
     public override void Activation()
     {
         base.Activation();
+        ConnectDownloads();
         Task2.InBackground(() =>
         {
             if (!SteamConnection.IsWatchSteamDownloading)
                 SteamConnection.InitializeDownloadGameList();
         });
+    }
+
+    public override void Deactivation()
+    {
+        downloadSubscription.Disposable = null;
+        downloads.Clear();
+        base.Deactivation();
     }
 }

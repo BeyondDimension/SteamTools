@@ -170,7 +170,6 @@
 		<PackageReference Include="Microsoft.Toolkit.Uwp.Notifications" />
 		<PackageReference Include="Squid-Box.SevenZipSharp.Lite" />
 		<PackageReference Include="7-Zip.NativeAssets.Win32" />
-		<PackageReference Include="System.Management" />
 		<!--<PackageReference Include="Aigio.WinDivertSharp.NativeAssets.Win32" />-->
 		<!--<PackageReference Include="BD.Common.Pinyin.TinyPinyin" />-->
 		<ProjectReference Include="..\..\ref\Common\src\BD.Common.Pinyin.TinyPinyin\BD.Common.Pinyin.TinyPinyin.csproj" />

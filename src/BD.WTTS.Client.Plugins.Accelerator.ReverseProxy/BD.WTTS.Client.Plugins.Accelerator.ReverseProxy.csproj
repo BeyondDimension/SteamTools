@@ -21,6 +21,7 @@
 		<PublishAot>true</PublishAot>
 		<SelfContained>true</SelfContained>
 		<OptimizationPreference Condition="'$(OptimizationPreference)' == ''">Size</OptimizationPreference>
+		<IlcFoldIdenticalMethodBodies Condition="'$(IlcFoldIdenticalMethodBodies)' == '' AND '$(RuntimeIdentifier)' == 'win-x64' AND '$(OptimizationPreference)' == 'Size'">true</IlcFoldIdenticalMethodBodies>
         <!-- On Windows dehydration saves disk bytes but materializes runtime data in private memory. -->
         <IlcDehydrate Condition="'$(IlcDehydrate)' == '' AND $(RuntimeIdentifier.StartsWith('win-'))">false</IlcDehydrate>
 		<InvariantGlobalization>false</InvariantGlobalization>

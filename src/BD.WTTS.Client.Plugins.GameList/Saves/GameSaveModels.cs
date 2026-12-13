@@ -37,6 +37,18 @@ public sealed record GameSaveLocationInfo(
 
 public sealed record GameSaveFileItem(string Name, string RelativePath, string FullPath, long SizeBytes, DateTime LastWriteUtc);
 
+// A missing rule needs only its immutable input and the validated root.
+// Retain the expanded account tokens from this scan, never the mutable Steam rule.
+internal sealed record MissingCloudRule(string Root, string Relative, string? RootName, string? RawPath,
+    string Pattern, bool Recursive, int Index, MissingCloudRule? Next)
+{
+    internal GameSaveLocationInfo GetLocation(uint appId) =>
+        new($"{appId}:ufs:{Index}", appId, GameSaveLocationKind.UfsRule, RootName, RawPath, Pattern, Recursive,
+            GameSaveFileSystem.ResolveRelative(Root, Relative, allowParents: true, allowRoot: true), GameSaveLocationStatus.NotFound);
+}
+
+internal readonly record struct GameSaveIdentity(SteamApp App, uint AppId, string Name, MissingCloudRule? Rule);
+
 public sealed record GameScreenshotInfo(
     string DirectoryPath,
     GameSaveLocationStatus Status,
@@ -59,17 +71,74 @@ public sealed record GameSaveEntry(
     bool HasUserdataRemote,
     IReadOnlyList<GameSaveBackupSummary> Backups)
 {
+    // Keep only the shared, validated account roots and any missing cloud rules.
+    // Reconstruct details on demand from this scan's snapshot without touching the disk.
+    readonly string? missingUserdataRoot;
+    readonly string? missingScreenshotRoot;
+    readonly IReadOnlyList<GameSaveLocationInfo> locations = Locations;
+    readonly GameScreenshotInfo? screenshots;
+
+    internal GameSaveEntry(SteamApp app, bool installed, IReadOnlyList<GameSaveBackupSummary> backups,
+        GameSaveEnvironment environment, string userdataRoot, string screenshotRoot)
+        : this(app, app.AppId, app.DisplayName, installed, [], 0, 0, null, false, false, backups)
+    {
+        SteamId32 = environment.SteamId32;
+        SteamId64 = environment.SteamId64;
+        missingUserdataRoot = userdataRoot;
+        missingScreenshotRoot = screenshotRoot;
+    }
+
+    internal bool HasMissingPaths => missingUserdataRoot != null && missingScreenshotRoot != null;
+    internal MissingCloudRule? MissingRule { get; init; }
+    internal GameSaveIdentity Identity => new(App, AppId, Name, MissingRule);
+    internal DateTime? LastScreenshotUtc => screenshots?.LastModifiedUtc;
+
+    public IReadOnlyList<GameSaveLocationInfo> Locations
+    {
+        get
+        {
+            if (missingUserdataRoot == null)
+                return locations;
+            var remote = GameSavePathResolver.MissingRemote(missingUserdataRoot, AppId);
+            if (MissingRule == null)
+                return [remote];
+            var count = 1;
+            for (var rule = MissingRule; rule != null; rule = rule.Next)
+                count++;
+            var result = new GameSaveLocationInfo[count];
+            result[0] = remote;
+            var index = 1;
+            for (var rule = MissingRule; rule != null; rule = rule.Next)
+                result[index++] = rule.GetLocation(AppId);
+            return result;
+        }
+        init
+        {
+            locations = value;
+            missingUserdataRoot = null;
+            MissingRule = null;
+        }
+    }
+
     public uint SteamId32 { get; init; }
     public long SteamId64 { get; init; }
-    public GameScreenshotInfo? Screenshots { get; init; }
+    public GameScreenshotInfo? Screenshots
+    {
+        get => missingScreenshotRoot == null ? screenshots : GameSavePathResolver.MissingScreenshots(missingScreenshotRoot, AppId);
+        init
+        {
+            screenshots = value;
+            missingScreenshotRoot = null;
+        }
+    }
 
     /// <summary>
     /// Bytes in top-level .jpg, .jpeg, .png, .bmp, and .webp images plus all files under thumbnails.
     /// Only the top-level images are included in <see cref="ScreenshotCount"/>.
     /// </summary>
-    public long ScreenshotBytes => Screenshots?.TotalBytes ?? 0;
+    public long ScreenshotBytes => screenshots?.TotalBytes ?? 0;
 
-    public int ScreenshotCount => Screenshots?.ScreenshotCount ?? 0;
+    public int ScreenshotCount => screenshots?.ScreenshotCount ?? 0;
     public bool HasScreenshots => ScreenshotCount > 0 || ScreenshotBytes > 0;
     public long TotalOccupiedBytes => TotalBytes + ScreenshotBytes;
 }

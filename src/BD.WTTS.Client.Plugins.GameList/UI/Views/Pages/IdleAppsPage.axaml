@@ -206,10 +206,12 @@
                                         </ia:EventTriggerBehavior>
                                     </i:Interaction.Behaviors>-->
                                     <Panel MinWidth="{Binding $parent[spp:AppItem].MinWidth}" MaxWidth="{Binding $parent[spp:AppItem].MaxWidth}">
+                                        <Image Source="{x:Static spp:GameCover.Placeholder}" Stretch="UniformToFill"
+                                               IsHitTestVisible="False" IsVisible="{Binding #AppImage.IsFailed}"
+                                               RenderOptions.BitmapInterpolationMode="HighQuality" />
                                         <spp:Image2
                                             Name="AppImage"
                                             DecodeWidth="120"
-                                            FallbackSource="avares://BD.WTTS.Client.Plugins.GameList/UI/Assets/defaultappimage.png"
                                             RenderOptions.BitmapInterpolationMode="HighQuality"
                                             spp:SteamAppImageSource.App="{Binding}"
                                             Stretch="UniformToFill" />

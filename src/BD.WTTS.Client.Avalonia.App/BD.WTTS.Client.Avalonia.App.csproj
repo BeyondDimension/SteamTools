@@ -13,6 +13,7 @@
 		<PublishAot>true</PublishAot>
 		<SelfContained>true</SelfContained>
 		<OptimizationPreference Condition="'$(OptimizationPreference)' == ''">Size</OptimizationPreference>
+		<IlcFoldIdenticalMethodBodies Condition="'$(IlcFoldIdenticalMethodBodies)' == '' AND '$(RuntimeIdentifier)' == 'win-x64' AND '$(OptimizationPreference)' == 'Size'">true</IlcFoldIdenticalMethodBodies>
 		<InvariantGlobalization>false</InvariantGlobalization>
 	</PropertyGroup>
 
@@ -64,6 +65,7 @@
 	<ItemGroup>
 		<!-- 👇 GC 配置 runtimeconfig.json -->
 		<RuntimeHostConfigurationOption Include="System.GC.HighMemoryPercent" Value="75" />
+		<RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" Condition="'$(WttsNativeAot)' == 'true' AND '$(RuntimeIdentifier)' == 'win-x64'" />
 	</ItemGroup>
 
 	<ItemGroup>

@@ -1,5 +1,6 @@
 using STUN.Client;
 using STUN.StunResult;
+using System.Buffers;
 using System.Net.NetworkInformation;
 
 namespace BD.WTTS.Services.Implementation;
@@ -62,7 +63,11 @@ internal partial class NetworkTestService : INetworkTestService
 
         try
         {
-            using var response = await testClient.GetAsync(url, HttpCompletionOption.ResponseContentRead, cancellationToken);
+            // With ResponseHeadersRead the client timeout only covers the headers.
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(testClient.Timeout);
+            using var response = await testClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
+            await response.Content.CopyToAsync(Stream.Null, deadline.Token).ConfigureAwait(false);
 
             watch.Stop();
 
@@ -101,13 +106,6 @@ internal partial class NetworkTestService : INetworkTestService
         }
     }
 
-    public async Task<(bool Success, double? Rate)> TestDownloadSpeedAsync(string downloadUrl, CancellationToken cancellationToken = default)
-    {
-        using HttpClient testClient = new HttpClient();
-
-        return await TestDownloadSpeedCoreAsync(downloadUrl, () => testClient, cancellationToken);
-    }
-
     /// <summary>
     /// 测试上传速度
     /// </summary>
@@ -128,16 +126,18 @@ internal partial class NetworkTestService : INetworkTestService
         if (string.IsNullOrWhiteSpace(uploadServerUrl))
             return (false, null);
 
-        var uploadContent = uploadContentFunc(uploadBytes);
         try
         {
             var httpClient = httpClientFunc();
 
             Stopwatch watch = Stopwatch.StartNew();
 
-            var resp = await httpClient.PostAsync(uploadServerUrl, uploadContent, cancellationToken);
-
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(httpClient.Timeout);
+            using var request = new HttpRequestMessage(HttpMethod.Post, uploadServerUrl) { Content = uploadContentFunc(uploadBytes) };
+            using var resp = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
             resp.EnsureSuccessStatusCode();
+            await resp.Content.CopyToAsync(Stream.Null, deadline.Token).ConfigureAwait(false);
 
             watch.Stop();
 
@@ -154,36 +154,39 @@ internal partial class NetworkTestService : INetworkTestService
     /// <summary>
     /// 测试下载速度
     /// </summary>
-    /// <param name="url"></param>
-    /// <param name="httpClientFunc"></param>
+    /// <param name="downloadUrl"></param>
+    /// <param name="cancellationToken"></param>
     /// <returns></returns>
-    static async Task<(bool Success, double? Rate)> TestDownloadSpeedCoreAsync(string url, Func<HttpClient>? httpClientFunc = null, CancellationToken cancellationToken = default)
+    public async Task<(bool Success, double? Rate)> TestDownloadSpeedAsync(string downloadUrl, CancellationToken cancellationToken = default)
     {
-        var httpClient = httpClientFunc?.Invoke() ?? new HttpClient();
-
+        using var httpClient = new HttpClient();
         try
         {
             Stopwatch watch = Stopwatch.StartNew();
 
-            var resp = await httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            using var resp = await httpClient.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
 
             resp.EnsureSuccessStatusCode();
 
-            var bytesArray = await resp.Content.ReadAsByteArrayAsync(cancellationToken);
-
-            watch.Stop();
-
-            return (true, GetRate(bytesArray.Length, watch.Elapsed.TotalSeconds));
+            using var stream = await resp.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
+            try
+            {
+                long bytes = 0;
+                int count;
+                while ((count = await stream.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) != 0)
+                    bytes += count;
+                return (true, GetRate(bytes, watch.Elapsed.TotalSeconds));
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
         }
         catch (Exception ex)
         {
             Log.Error(nameof(NetworkTestService), ex, "测试下载异常");
             return (false, null);
-        }
-        finally
-        {
-            if (httpClientFunc == null)
-                httpClient.Dispose();
         }
     }
 

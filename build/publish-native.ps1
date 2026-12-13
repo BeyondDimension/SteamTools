@@ -10,6 +10,10 @@ renderer under native-simdskia/<RID>. OutputDirectory overrides the package and
 the location of its adjacent macOS disk image. DiskImageTemplate defaults to
 the installer template at build/macos/installer-template.dmg.
 
+-PrecomputeRuntimeData embeds the UI runtime's initialized data in the executable.
+This reduces private process memory and increases the executable size. Its default
+output directory has a -precomputed suffix on the renderer directory name.
+
 Only files recorded in the package state with matching SHA256 hashes may be
 replaced. The state is stored under the build artifacts. AppData, Cache, Log/Logs
 and user archives are never package-owned or modified. An intact legacy manifest
@@ -28,7 +32,8 @@ param(
     [string]$Renderer = 'Skia',
     [ValidateSet('Skia', 'HarfBuzz')]
     [string[]]$StaticGraphicsComponents = @(),
-    [string]$DiskImageTemplate
+    [string]$DiskImageTemplate,
+    [switch]$PrecomputeRuntimeData
 )
 
 $ErrorActionPreference = 'Stop'
@@ -293,7 +298,11 @@ try {
     $BuildRoot = Resolve-RepositoryPath $BuildRoot
     $flavor = 'native'
     if ($Renderer -eq 'SimdSkia') { $flavor = 'native-simdskia' }
-    if (-not $OutputDirectory) { $OutputDirectory = Join-Path $BuildRoot "publish/$flavor/$RuntimeIdentifier" }
+    if (-not $OutputDirectory) {
+        $outputFlavor = $flavor
+        if ($PrecomputeRuntimeData) { $outputFlavor += '-precomputed' }
+        $OutputDirectory = Join-Path $BuildRoot "publish/$outputFlavor/$RuntimeIdentifier"
+    }
     $OutputDirectory = Resolve-RepositoryPath $OutputDirectory
     if ($RuntimeIdentifier.StartsWith('osx-')) {
         $diskImagePath = "$OutputDirectory.dmg"
@@ -402,6 +411,7 @@ try {
         $graphics = @('-p:WttsStaticGraphics=true', "-p:WttsStaticGraphicsComponents=$components")
     }
     $uiArguments = $common + $graphics + @('-f', $framework, '-o', $stage)
+    if ($PrecomputeRuntimeData) { $uiArguments += '-p:IlcDehydrate=false' }
     $proxyOutput = Join-Path $stage 'modules/Accelerator'
     $proxyArguments = $common + @('-f', 'net11.0')
     $appBundle = $null

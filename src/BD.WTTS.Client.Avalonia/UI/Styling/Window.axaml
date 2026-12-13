@@ -33,6 +33,15 @@
         </Setter>
     </ControlTheme>
 
+    <ControlTheme x:Key="WindowBackgroundImageTheme" TargetType="spp:Image2">
+        <Setter Property="IsVisible" Value="{Binding Source={x:Static ms:UISettings.WindowBackgroundCustomImage}, Path=Value, Mode=OneWay}" />
+        <Setter Property="Opacity" Value="{Binding Source={x:Static ms:UISettings.WindowBackgroundCustomImageOpacity}, Path=Value, Mode=OneWay}" />
+        <Setter Property="Stretch" Value="{Binding Source={x:Static ms:UISettings.WindowBackgroundCustomImageStretch}, Path=Value, Mode=OneWay, Converter={StaticResource EnumConverter}, ConverterParameter={x:Type Stretch}}" />
+        <Style Selector="^[IsVisible=True]">
+            <Setter Property="Source" Value="{Binding Source={x:Static ms:UISettings.WindowBackgroundCustomImagePath}, Path=Value, Mode=OneWay}" />
+        </Style>
+    </ControlTheme>
+
     <ControlTemplate x:Key="AppWindowOnWindowsTemplate" TargetType="{x:Type wnd:FAAppWindow}">
         <VisualLayerManager Name="PART_VisualLayerManager">
             <!-- Because we use the System Border, we don't specify anything like that here.-->
@@ -40,14 +49,9 @@
                     Padding="{TemplateBinding Padding}"
                     Name="RootBorder">
                 <Panel>
-<Panel Name="WindowBackground">
+                    <Panel Name="WindowBackground">
                         <Border Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" Opacity="{Binding Value, Source={x:Static ms:UISettings.WindowBackgroundOpacity}, Mode=OneWay}" />
-                        <spp:Image2
-                            IsVisible="{Binding Source={x:Static ms:UISettings.WindowBackgroundCustomImage}, Path=Value, Mode=OneWay}"
-                            Opacity="{Binding Value, Source={x:Static ms:UISettings.WindowBackgroundCustomImageOpacity}, Mode=OneWay}"
-                            RenderOptions.BitmapInterpolationMode="HighQuality"
-                            Source="{Binding Source={x:Static ms:UISettings.WindowBackgroundCustomImagePath}, Path=Value, Mode=OneWay}"
-                            Stretch="{Binding Source={x:Static ms:UISettings.WindowBackgroundCustomImageStretch}, Path=Value, Mode=OneWay, Converter={StaticResource EnumConverter}, ConverterParameter={x:Type Stretch}}" />
+                        <spp:Image2 Theme="{StaticResource WindowBackgroundImageTheme}" RenderOptions.BitmapInterpolationMode="HighQuality" />
                     </Panel>
                     <Panel Name="DefaultTitleBar"
                            Height="{Binding TemplateSettings.TitleBarHeight, RelativeSource={RelativeSource TemplatedParent}}"
@@ -94,15 +98,10 @@
         <Panel>
             <Border Name="PART_TransparencyFallback" IsHitTestVisible="False" />
             <Border Background="{TemplateBinding Background}" IsHitTestVisible="False" />
-<Panel Name="WindowBackground" IsHitTestVisible="False">
-                        <Border Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" Opacity="{Binding Value, Source={x:Static ms:UISettings.WindowBackgroundOpacity}, Mode=OneWay}" />
-                        <spp:Image2
-                            IsVisible="{Binding Source={x:Static ms:UISettings.WindowBackgroundCustomImage}, Path=Value, Mode=OneWay}"
-                            Opacity="{Binding Value, Source={x:Static ms:UISettings.WindowBackgroundCustomImageOpacity}, Mode=OneWay}"
-                            RenderOptions.BitmapInterpolationMode="HighQuality"
-                            Source="{Binding Source={x:Static ms:UISettings.WindowBackgroundCustomImagePath}, Path=Value, Mode=OneWay}"
-                            Stretch="{Binding Source={x:Static ms:UISettings.WindowBackgroundCustomImageStretch}, Path=Value, Mode=OneWay, Converter={StaticResource EnumConverter}, ConverterParameter={x:Type Stretch}}" />
-                    </Panel>
+            <Panel Name="WindowBackground" IsHitTestVisible="False">
+                <Border Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" Opacity="{Binding Value, Source={x:Static ms:UISettings.WindowBackgroundOpacity}, Mode=OneWay}" />
+                <spp:Image2 Theme="{StaticResource WindowBackgroundImageTheme}" RenderOptions.BitmapInterpolationMode="HighQuality" />
+            </Panel>
             <Panel Background="Transparent" Margin="{TemplateBinding WindowDecorationMargin}" />
             <VisualLayerManager Name="PART_VisualLayerManager">
                 <ContentPresenter Name="PART_ContentPresenter"

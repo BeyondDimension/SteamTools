@@ -10,6 +10,8 @@ public sealed partial class EditAppsPageViewModel : ViewModelBase
     public static string DisplayName => Strings.GameList_EditedAppsSaveManger;
 
     readonly Dictionary<uint, EditAppTreeItemViewModel> editedGames = [];
+    readonly SerialDisposable edits = new();
+    HashSet<uint>? expandedIds;
 
     public IReadOnlyList<EditAppTreeItemViewModel> FilteredGames { get; private set; } = [];
     public int TotalEditedGamesCount => editedGames.Count;
@@ -62,11 +64,31 @@ public sealed partial class EditAppsPageViewModel : ViewModelBase
             .Subscribe(_ => this.RaisePropertyChanged(nameof(CanApply)))
             .AddTo(this);
 
-        SteamConnectService.Current.SteamApps.Connect()
-            .Filter(app => app.IsEdited)
+        edits.AddTo(this);
+        ConnectEdits();
+    }
+
+    void ConnectEdits()
+    {
+        if (edits.Disposable != null || Disposed) return;
+        edits.Disposable = SteamConnectService.Current.SteamApps.Connect(static app => app.IsEdited)
             .ObserveOn(RxSchedulers.MainThreadScheduler)
-            .Subscribe(UpdateEditedGames)
-            .AddTo(this);
+            .Subscribe(UpdateEditedGames);
+    }
+
+    public override void Activation()
+    {
+        base.Activation();
+        ConnectEdits();
+    }
+
+    public override void Deactivation()
+    {
+        edits.Disposable = null;
+        expandedIds = editedGames.Where(x => x.Value.IsExpanded).Select(x => x.Key).ToHashSet();
+        editedGames.Clear();
+        UpdateCounts();
+        base.Deactivation();
     }
 
     void UpdateEditedGames(IChangeSet<SteamApp, uint> changes)
@@ -79,10 +101,17 @@ public sealed partial class EditAppsPageViewModel : ViewModelBase
                 continue;
             }
 
-            var expanded = editedGames.TryGetValue(change.Key, out var previous) && previous.IsExpanded;
+            var expanded = editedGames.TryGetValue(change.Key, out var previous)
+                ? previous.IsExpanded
+                : expandedIds?.Remove(change.Key) == true;
             editedGames[change.Key] = new(change.Current, EditAppDiffBuilder.Build(change.Current), expanded);
         }
 
+        UpdateCounts();
+    }
+
+    void UpdateCounts()
+    {
         BasicChangeCount = editedGames.Values.Sum(game => game.BasicChangeCount);
         LaunchChangeCount = editedGames.Values.Sum(game => game.LaunchChangeCount);
         this.RaisePropertyChanged(nameof(TotalEditedGamesCount));

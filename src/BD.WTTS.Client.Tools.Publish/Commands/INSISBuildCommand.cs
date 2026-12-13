@@ -54,14 +54,14 @@ interface INSISBuildCommand : ICommand
 
             BuildInstaller(archive);
             if (aotArchive != null)
-                BuildInstaller(aotArchive);
+                BuildInstaller(aotArchive, compactNativeX64: targetRid == "win-x64");
         }
 
-        void BuildInstaller(string archive)
+        void BuildInstaller(string archive, bool compactNativeX64 = false)
         {
             var output = Path.ChangeExtension(archive, FileEx.EXE);
             IOPath.FileTryDelete(output);
-            installer.Build(archive, output, AppVersion4);
+            installer.Build(archive, output, AppVersion4, compactNativeX64);
 
             if (!debug)
             {

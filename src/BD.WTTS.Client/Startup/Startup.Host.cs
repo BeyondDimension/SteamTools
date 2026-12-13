@@ -45,6 +45,13 @@ partial class Startup // 配置 Host
         WatchTrace.Record("AppServicesLevel.HasFlag");
 #endif
 
+        // Forward a second launch before loading settings and constructing plugins.
+        if (IsMainProcess && !InitSingleInstancePipeline(sendMessage))
+            return;
+#if STARTUP_WATCH_TRACE || DEBUG
+        WatchTrace.Record("InitSingleInstancePipeline");
+#endif
+
         var directoryExists = ISettings.DirectoryExists();
 
         #region 初始化通用【配置/设置】 GeneralSettings
@@ -121,20 +128,10 @@ partial class Startup // 配置 Host
         }
 #endif
 
-        if (IsMainProcess)
-        {
-            if (!InitSingleInstancePipeline(sendMessage))
-            {
-                return;
-            }
-            singleInstancePipeline.ThrowIsNull().MessageReceived += OnMessageReceived;
 #if WINDOWS
+        if (IsMainProcess)
             WindowsPlatformServiceImpl.EnsureCustomUrlSchemeProtocol(DesktopBridge.IsRunningAsUwp);
 #endif
-#if STARTUP_WATCH_TRACE || DEBUG
-            WatchTrace.Record("InitSingleInstancePipeline");
-#endif
-        }
 
         if (HasHttpClientFactory || HasHttpProxy)
         {
@@ -247,33 +244,15 @@ partial class Startup // 配置 Host
 
     async void OnMessageReceived(string value)
     {
+        var app = await UIApplicationTCS.Task.ConfigureAwait(false);
         if (!string.IsNullOrEmpty(value))
         {
             switch (value)
             {
                 case key_shutdown:
-                    var app = await UIApplicationTCS.Task;
                     app.Shutdown();
                     return;
                 case key_show:
-                    try
-                    {
-                        MainThread2.BeginInvokeOnMainThread(() =>
-                        {
-                            try
-                            {
-                                IApplication.Instance.RestoreMainWindow();
-                            }
-                            catch
-                            {
-
-                            }
-                        });
-                    }
-                    catch
-                    {
-
-                    }
                     break;
                 default:
                     if (value.StartsWith(Constants.UrlSchemes.Login, StringComparison.OrdinalIgnoreCase))
@@ -283,7 +262,6 @@ partial class Startup // 配置 Host
                         {
                             try
                             {
-                                await UIApplicationTCS.Task;
                                 await ThirdPartyLoginHelper.LoginForStr(token);
                             }
                             catch (Exception ex)
@@ -339,7 +317,6 @@ partial class Startup // 配置 Host
 
         try
         {
-            var app = await UIApplicationTCS.Task;
             MainThread2.BeginInvokeOnMainThread(app.RestoreMainWindow);
         }
         catch (Exception ex)
@@ -446,5 +423,8 @@ partial class Startup // 配置 Host
     /// </summary>
     protected abstract void StartUIApplication();
 
-    protected readonly TaskCompletionSource<IApplication> UIApplicationTCS = new();
+    protected readonly TaskCompletionSource<IApplication> UIApplicationTCS =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    internal void NotifyUIReady(IApplication application) => UIApplicationTCS.TrySetResult(application);
 }

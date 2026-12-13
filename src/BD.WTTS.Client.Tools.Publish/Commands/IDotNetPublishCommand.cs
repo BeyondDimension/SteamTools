@@ -498,7 +498,8 @@ $"""
                             ICompressedPackageCommand.CreateSevenZipPack(packPath = GetPackPathWithTryDelete(FileEx._7Z), appPublish.Files);
                             if (appPublish_Aot != null)
                             {
-                                ICompressedPackageCommand.CreateSevenZipPack(packPath = GetPackPathWithTryDelete(FileEx._7Z, aot: true), appPublish_Aot.Files);
+                                ICompressedPackageCommand.CreateSevenZipPack(packPath = GetPackPathWithTryDelete(FileEx._7Z, aot: true),
+                                    appPublish_Aot.Files, nativeX64: rid == "win-x64");
                             }
                             break;
                         }

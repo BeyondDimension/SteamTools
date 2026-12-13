@@ -110,14 +110,15 @@ public sealed class GameSaveScanner
             var environment = GetEnvironment(account);
             var knownBackups = (await ListBackupsAsync(null, ct).ConfigureAwait(false))
                 .ToLookup(x => x.AppId);
-            var apps = await DiscoverGamesAsync(environment, knownBackups, ct).ConfigureAwait(false);
-            return ScanGames(apps, environment, knownBackups,
+            var discovery = DiscoverKnownGames(environment);
+            await CompleteDiscoveryAsync(discovery, environment, knownBackups, ct).ConfigureAwait(false);
+            return ScanGames(GetGamesToScan(discovery), environment, knownBackups,
                 (processed, total, name, _) => progress?.Report(new(processed, total, name)), ct);
         }, ct);
 
     public Task<IReadOnlyList<GameSaveEntry>> ScanAsync(IEnumerable<SteamApp> apps,
         IProgress<GameSaveScanProgress>? progress = null, CancellationToken ct = default) =>
-        Task.Run(() => ScanGames(apps.Select(x => new GameToScan(x, x.IsInstalled, x.InstalledDir)).ToArray(),
+        Task.Run(() => ScanGames(apps.Select(x => new GameToScan(x, x.IsInstalled, x.InstalledDir)).ToList(),
             GetEnvironment(injectedEnvironment == null ? GetAccounts(ct).FirstOrDefault() : null),
             Enumerable.Empty<GameSaveBackupSummary>().ToLookup(x => x.AppId),
             (processed, total, name, _) => progress?.Report(new(processed, total, name)), ct), ct);
@@ -136,19 +137,19 @@ public sealed class GameSaveScanner
             var environment = GetEnvironment(account);
             var knownBackups = (await ListBackupsAsync(null, installedCt).ConfigureAwait(false)).ToLookup(x => x.AppId);
             var discovery = DiscoverKnownGames(environment);
-            var installedGames = GetGamesToScan(discovery, installedOnly: true);
-            GameToScan[]? allGames = null;
-            if (injectedEnvironment == null && installedGames.Any(game =>
-                !discovery.Games.TryGetValue(game.App.AppId, out var cached) || cached.SaveFiles == null && cached.BaseName == null))
+            var installedGames = GetGamesToScan(discovery, isInstalled: true);
+            var loadBeforeInstalled = injectedEnvironment == null && installedGames.Any(game =>
+                !discovery.Games.TryGetValue(game.App.AppId, out var cached) || cached.SaveFiles == null && cached.BaseName == null);
+            if (loadBeforeInstalled)
             {
                 // Load missing UFS metadata before publishing installed games. Otherwise this disk read can wait.
-                allGames = await DiscoverGamesAsync(environment, knownBackups, installedCt, discovery).ConfigureAwait(false);
-                installedGames = allGames.Where(game => game.IsInstalled).ToArray();
+                await CompleteDiscoveryAsync(discovery, environment, knownBackups, installedCt).ConfigureAwait(false);
+                installedGames = GetGamesToScan(discovery, isInstalled: true);
             }
 
             var installed = ScanGames(installedGames, environment, knownBackups,
-                (processed, total, name, gamesWithData) => progress?.Report(
-                    new(GameSaveScanPhase.Installed, processed, total, name, processed) { InstalledGamesWithDataCount = gamesWithData }),
+                (processed, total, name, gamesWithData) =>
+                    ReportProgress(progress, GameSaveScanPhase.Installed, processed, total, name, processed, gamesWithData),
                 installedCt);
             installedCt.ThrowIfCancellationRequested();
             onInstalledCompleted(installed);
@@ -156,11 +157,12 @@ public sealed class GameSaveScanner
             try
             {
                 backgroundCt.ThrowIfCancellationRequested();
-                allGames ??= await DiscoverGamesAsync(environment, knownBackups, backgroundCt, discovery).ConfigureAwait(false);
-                var uninstalled = allGames.Where(game => !game.IsInstalled).ToArray();
+                if (!loadBeforeInstalled)
+                    await CompleteDiscoveryAsync(discovery, environment, knownBackups, backgroundCt).ConfigureAwait(false);
+                var uninstalled = GetGamesToScan(discovery, isInstalled: false);
                 ScanUninstalledGames(uninstalled, environment, knownBackups, installed.Count, onUninstalledBatch, progress, backgroundCt);
                 backgroundCt.ThrowIfCancellationRequested();
-                var total = installed.Count + uninstalled.Length;
+                var total = installed.Count + uninstalled.Count;
                 progress?.Report(new(GameSaveScanPhase.Completed, total, total, null, total));
             }
             catch (OperationCanceledException ex) when (ex.CancellationToken == backgroundCt && backgroundCt.IsCancellationRequested)
@@ -183,20 +185,23 @@ public sealed class GameSaveScanner
 
     GameDiscovery DiscoverKnownGames(GameSaveEnvironment environment)
     {
-        var installed = Enumerable.DistinctBy(GetInstalledApps(environment).Where(app => app.AppId != 0),
-            app => app.AppId).ToDictionary(app => app.AppId);
-        var games = injectedEnvironment != null
-            ? injectedApps.Where(app => app.AppId != 0).ToDictionary(app => app.AppId)
-            : SteamConnectService.Current.SteamApps.Items.Where(app => app.AppId != 0 && IsGame(app))
-                .ToDictionary(app => app.AppId);
+        var installed = new Dictionary<uint, SteamApp>();
+        foreach (var app in GetInstalledApps(environment))
+            if (app.AppId != 0)
+                installed.TryAdd(app.AppId, app);
+
+        IEnumerable<SteamApp> source = injectedEnvironment != null ? injectedApps : SteamConnectService.Current.SteamApps.Items;
+        var games = new Dictionary<uint, SteamApp>(source.TryGetNonEnumeratedCount(out var count) ? count : 0);
+        foreach (var app in source)
+            if (app.AppId != 0 && (injectedEnvironment != null || IsGame(app)))
+                games.Add(app.AppId, app);
         return new(installed, games);
     }
 
-    async Task<GameToScan[]> DiscoverGamesAsync(GameSaveEnvironment environment,
-        ILookup<uint, GameSaveBackupSummary> knownBackups, CancellationToken ct, GameDiscovery? discovery = null)
+    async Task CompleteDiscoveryAsync(GameDiscovery discovery, GameSaveEnvironment environment,
+        ILookup<uint, GameSaveBackupSummary> knownBackups, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        discovery ??= DiscoverKnownGames(environment);
         var (installed, games) = discovery;
 
         var localIds = environment.SteamId32 > 0
@@ -214,33 +219,7 @@ public sealed class GameSaveScanner
         {
             try
             {
-                await ISteamService.Instance.ReadAppInfosInBatchesAsync(batch =>
-                {
-                    foreach (var app in batch)
-                    {
-                        ct.ThrowIfCancellationRequested();
-                        if (games.TryGetValue(app.AppId, out var existing))
-                        {
-                            if (existing.SaveFiles == null && app.SaveFiles is { Count: > 0 })
-                            {
-                                // Keep the live name and installation data without mutating the shared app cache.
-                                games[app.AppId] = new SteamApp(app.AppId)
-                                {
-                                    Name = existing.Name ?? app.Name,
-                                    Type = existing.Type,
-                                    State = existing.State,
-                                    InstalledDir = existing.InstalledDir,
-                                    SaveFiles = app.SaveFiles,
-                                };
-                            }
-                        }
-                        else if ((cachedGamesEmpty && IsGame(app)) ||
-                            installed.ContainsKey(app.AppId) || localIds.Contains(app.AppId))
-                        {
-                            games.Add(app.AppId, app);
-                        }
-                    }
-                }, ct).ConfigureAwait(false);
+                await ReadMissingRulesAsync(ISteamService.Instance, games, installed, localIds, ct).ConfigureAwait(false);
             }
             catch (Exception ex) when (IsFileError(ex) || ex is InvalidDataException)
             {
@@ -250,8 +229,8 @@ public sealed class GameSaveScanner
 
         foreach (var id in localIds)
         {
-            if (!installed.ContainsKey(id))
-                games.TryAdd(id, new SteamApp(id));
+            if (!installed.ContainsKey(id) && !games.ContainsKey(id))
+                games.Add(id, new SteamApp(id));
         }
         foreach (var group in knownBackups)
         {
@@ -263,21 +242,47 @@ public sealed class GameSaveScanner
                 games[app.AppId] = app;
         }
 
-        return GetGamesToScan(discovery);
     }
 
-    static GameToScan[] GetGamesToScan(GameDiscovery discovery, bool installedOnly = false)
+    static List<GameToScan> GetGamesToScan(GameDiscovery discovery, bool? isInstalled = null)
     {
         var (installed, games) = discovery;
-        var apps = Enumerable.DistinctBy(games.Values.Concat(installed.Values), app => app.AppId);
-        return apps.Select(app =>
+        // Keep a single list per phase. Sorting a merged library and then copying each
+        // phase used several additional large arrays for accounts with tens of thousands of games.
+        var apps = new List<GameToScan>(isInstalled == true ? installed.Count : games.Count);
+        foreach (var app in games.Values)
         {
             installed.TryGetValue(app.AppId, out var localApp);
-            return new GameToScan(app, localApp?.IsInstalled == true || app.IsInstalled,
-                localApp?.InstalledDir ?? app.InstalledDir);
-        }).Where(game => !installedOnly || game.IsInstalled)
-            .OrderBy(game => game.App.DisplayName, StringComparer.CurrentCultureIgnoreCase)
-            .ThenBy(game => game.App.AppId).ToArray();
+            Add(app, localApp);
+        }
+        foreach (var app in installed.Values)
+            if (!games.ContainsKey(app.AppId))
+                Add(app, app);
+
+        // A library already ordered by display name is common. Check the same key
+        // and ID tie-breaker before paying for another full culture-aware sort.
+        var comparer = StringComparer.CurrentCultureIgnoreCase;
+        for (int i = 1; i < apps.Count; i++)
+        {
+            if (Compare(apps[i - 1], apps[i]) <= 0)
+                continue;
+            apps.Sort(Compare);
+            break;
+        }
+        return apps;
+
+        int Compare(GameToScan left, GameToScan right)
+        {
+            var byName = comparer.Compare(left.SortName, right.SortName);
+            return byName != 0 ? byName : left.App.AppId.CompareTo(right.App.AppId);
+        }
+
+        void Add(SteamApp app, SteamApp? local)
+        {
+            var present = local?.IsInstalled == true || app.IsInstalled;
+            if (!isInstalled.HasValue || isInstalled.Value == present)
+                apps.Add(new(app, present, local?.InstalledDir ?? app.InstalledDir) { SortName = app.DisplayName });
+        }
     }
 
     IEnumerable<SteamApp> GetInstalledApps(GameSaveEnvironment environment) =>
@@ -301,12 +306,12 @@ public sealed class GameSaveScanner
         }
     }
 
-    static IReadOnlyList<GameSaveEntry> ScanGames(GameToScan[] apps, GameSaveEnvironment environment,
+    static IReadOnlyList<GameSaveEntry> ScanGames(List<GameToScan> apps, GameSaveEnvironment environment,
         ILookup<uint, GameSaveBackupSummary> backups, Action<int, int, string?, int> report, CancellationToken ct)
     {
-        report(0, apps.Length, null, 0);
-        var resolver = new GameSavePathResolver(environment);
-        var results = new List<GameSaveEntry>(apps.Length);
+        report(0, apps.Count, null, 0);
+        var resolver = GameSavePathResolver.ForScan(environment, apps.Count, ct);
+        var results = new List<GameSaveEntry>(apps.Count);
         var gamesWithData = 0;
         foreach (var app in apps)
         {
@@ -315,33 +320,40 @@ public sealed class GameSaveScanner
             results.Add(entry);
             if (entry.HasLocalSaves || entry.HasScreenshots)
                 gamesWithData++;
-            report(results.Count, apps.Length, entry.Name, gamesWithData);
+            report(results.Count, apps.Count, entry.Name, gamesWithData);
         }
         return results;
     }
 
-    static void ScanUninstalledGames(GameToScan[] apps, GameSaveEnvironment environment,
+    static void ScanUninstalledGames(List<GameToScan> apps, GameSaveEnvironment environment,
         ILookup<uint, GameSaveBackupSummary> backups, int installedCount, Action<IReadOnlyList<GameSaveEntry>> publish,
         IProgress<GameSavePhasedScanProgress>? progress, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        progress?.Report(new(GameSaveScanPhase.Uninstalled, 0, apps.Length, null, installedCount));
-        var resolver = new GameSavePathResolver(environment);
-        var batch = new List<GameSaveEntry>(uninstalledBatchSize);
-        for (var index = 0; index < apps.Length; index++)
+        ReportProgress(progress, GameSaveScanPhase.Uninstalled, 0, apps.Count, null, installedCount);
+        var resolver = GameSavePathResolver.ForScan(environment, apps.Count, ct);
+        var large = apps.Count >= 1024;
+        var batchSize = large ? Math.Clamp(apps.Count / 16, 256, 4096) : uninstalledBatchSize;
+        var batch = new List<GameSaveEntry>(batchSize);
+        var publishedData = false;
+        var lastPublished = Environment.TickCount64;
+        for (var index = 0; index < apps.Count; index++)
         {
             ct.ThrowIfCancellationRequested();
             var app = apps[index];
             var entry = ScanGame(app, resolver, environment, backups[app.App.AppId].ToArray(), ct);
             batch.Add(entry);
             var processed = index + 1;
-            progress?.Report(new(GameSaveScanPhase.Uninstalled, processed, apps.Length, entry.Name, installedCount + processed));
-            if (batch.Count == uninstalledBatchSize || entry.HasLocalSaves || entry.HasScreenshots ||
-                entry.Backups.Count > 0 || index == apps.Length - 1)
+            ReportProgress(progress, GameSaveScanPhase.Uninstalled, processed, apps.Count, entry.Name, installedCount + processed);
+            var hasData = entry.HasLocalSaves || entry.HasScreenshots || entry.Backups.Count > 0;
+            if (batch.Count == batchSize || (hasData && (!large || !publishedData)) ||
+                index == apps.Count - 1 || Environment.TickCount64 - lastPublished >= 50)
             {
                 ct.ThrowIfCancellationRequested();
                 publish(batch.ToArray());
                 batch.Clear();
+                publishedData |= hasData;
+                lastPublished = Environment.TickCount64;
             }
         }
     }
@@ -350,20 +362,21 @@ public sealed class GameSaveScanner
         IReadOnlyList<GameSaveBackupSummary> backups, CancellationToken ct)
     {
         var app = game.App;
-        var locations = resolver.ResolveLocations(app, game.InstalledDirectory);
-        var scanned = new List<GameSaveLocationInfo>(locations.Count);
-        var uniqueFiles = new HashSet<string>(PathComparer);
+        if (resolver.TryCreateMissingEntry(app, game.IsInstalled, game.InstalledDirectory, backups, out var checkedLocations) is { } missing)
+            return missing;
+
+        var locations = checkedLocations ?? resolver.ResolveLocations(app, game.InstalledDirectory);
+        GameSaveLocationInfo[]? scanned = null;
+        HashSet<string>? uniqueFiles = null;
         long totalBytes = 0;
         DateTime? newest = null;
         var hasRemote = false;
-        foreach (var location in locations)
+        for (var index = 0; index < locations.Count; index++)
         {
             ct.ThrowIfCancellationRequested();
+            var location = locations[index];
             if (location.Status != GameSaveLocationStatus.Empty || location.ResolvedDirectory is not { } root)
-            {
-                scanned.Add(location);
                 continue;
-            }
 
             var warnings = new List<string>();
             var files = CollectFiles(root, location.Pattern, location.Recursive, warnings, ct);
@@ -374,13 +387,14 @@ public sealed class GameSaveScanner
                 locationBytes += file.SizeBytes;
                 if (locationNewest == null || file.LastWriteUtc > locationNewest)
                     locationNewest = file.LastWriteUtc;
-                if (uniqueFiles.Add(file.Path))
+                if ((uniqueFiles ??= new(PathComparer)).Add(file.Path))
                     totalBytes += file.SizeBytes;
             }
             if (locationNewest != null && (newest == null || locationNewest > newest))
                 newest = locationNewest;
             hasRemote |= files.Count > 0 && location.Kind == GameSaveLocationKind.SteamUserdataRemote;
-            scanned.Add(location with
+            scanned ??= locations.ToArray();
+            scanned[index] = location with
             {
                 Status = files.Count > 0 ? GameSaveLocationStatus.Found :
                     warnings.Count > 0 ? GameSaveLocationStatus.AccessDenied : GameSaveLocationStatus.Empty,
@@ -389,10 +403,11 @@ public sealed class GameSaveScanner
                 LastModifiedUtc = locationNewest,
                 ErrorMessage = warnings.Count == 0 ? null : string.Join(Environment.NewLine, warnings),
                 Files = files.Select(ToFileItem).ToArray(),
-            });
+            };
         }
-        return new(app, app.AppId, app.DisplayName, game.IsInstalled, scanned, totalBytes, uniqueFiles.Count,
-            newest, uniqueFiles.Count > 0, hasRemote, backups)
+        var count = uniqueFiles?.Count ?? 0;
+        return new(app, app.AppId, app.DisplayName, game.IsInstalled, scanned ?? locations, totalBytes, count,
+            newest, count > 0, hasRemote, backups)
         {
             SteamId32 = environment.SteamId32,
             SteamId64 = environment.SteamId64,
@@ -539,11 +554,66 @@ public sealed class GameSaveScanner
         return results;
     }
 
+    internal static Task ReadMissingRulesAsync(ISteamService service, Dictionary<uint, SteamApp> games,
+        IReadOnlyDictionary<uint, SteamApp> installed, IReadOnlySet<uint> localIds, CancellationToken ct)
+    {
+        var cachedGamesEmpty = games.Count == 0;
+        return SteamAppInventoryReader.ReadMatchingAsync(service, NeedsRecord, Merge, ct);
+
+        // An empty cache still needs a complete discovery. A populated cache can
+        // reuse save rules, but an installed or local-only game may be missing.
+        bool NeedsRecord(uint id) => cachedGamesEmpty || (games.TryGetValue(id, out var existing)
+            ? existing.SaveFiles == null
+            : installed.ContainsKey(id) || localIds.Contains(id));
+
+        void Merge(SteamApp app)
+        {
+            if (games.TryGetValue(app.AppId, out var existing))
+            {
+                if (existing.SaveFiles == null && app.SaveFiles is { Count: > 0 })
+                {
+                    // Keep the live name and installation data without mutating the shared app cache.
+                    games[app.AppId] = new SteamApp(app.AppId)
+                    {
+                        Name = existing.Name ?? app.Name,
+                        Type = existing.Type,
+                        State = existing.State,
+                        InstalledDir = existing.InstalledDir,
+                        SaveFiles = app.SaveFiles,
+                    };
+                }
+            }
+            else if ((cachedGamesEmpty && IsGame(app)) ||
+                installed.ContainsKey(app.AppId) || localIds.Contains(app.AppId))
+            {
+                games.Add(app.AppId, app);
+            }
+        }
+    }
+
     static bool IsGame(SteamApp app) =>
         app.Type is SteamAppType.Game or SteamAppType.Demo or SteamAppType.Mod or SteamAppType.Beta ||
         app.SaveFiles is { Count: > 0 };
 
-    sealed record GameToScan(SteamApp App, bool IsInstalled, string? InstalledDirectory);
+    // Let the UI skip intermediate reports before allocating a progress record.
+    // Other IProgress consumers still receive every game in order.
+    internal interface IProgressFilter
+    {
+        bool ShouldReport(int processed, int total);
+    }
+
+    static void ReportProgress(IProgress<GameSavePhasedScanProgress>? progress, GameSaveScanPhase phase,
+        int processed, int total, string? name, int discovered, int gamesWithData = 0)
+    {
+        if (progress == null || (progress is IProgressFilter filter && !filter.ShouldReport(processed, total)))
+            return;
+        progress.Report(new(phase, processed, total, name, discovered) { InstalledGamesWithDataCount = gamesWithData });
+    }
+
+    readonly record struct GameToScan(SteamApp App, bool IsInstalled, string? InstalledDirectory)
+    {
+        public string? SortName { get; init; }
+    }
 
     sealed record GameDiscovery(Dictionary<uint, SteamApp> Installed, Dictionary<uint, SteamApp> Games);
 }

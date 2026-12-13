@@ -16,6 +16,10 @@ public sealed partial class ProxyService
 
     public static ProxyService Current => mCurrent.Value;
 
+    // The helper may not have connected yet when the user exits during startup.
+    internal static ValueTask ExitIfCreatedAsync() =>
+        mCurrent.IsValueCreated ? mCurrent.Value.ExitAsync() : ValueTask.CompletedTask;
+
     readonly IReverseProxyService reverseProxyService = IReverseProxyService.Constants.Instance;
     readonly IScriptManager scriptManager = IScriptManager.Instance;
     readonly IHostsFileService hostsFileService = IHostsFileService.Constants.Instance;

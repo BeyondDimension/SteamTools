@@ -95,11 +95,8 @@ sealed class ShaderCacheDiscovery(ShaderCacheFileStore files)
                     RememberName(app);
                 }
                 if (unresolved.Count > 0)
-                    await steam.ReadAppInfosInBatchesAsync(batch =>
-                    {
-                        foreach (var app in batch)
-                            RememberName(app);
-                    }, token).ConfigureAwait(false);
+                    await SteamAppInventoryReader.ReadMatchingAsync(steam, unresolved.Contains, RememberName, token)
+                        .ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

@@ -199,7 +199,7 @@ public sealed partial class EditAppInfoPageViewModel : WindowViewModel
                 if (await ISteamService.Instance.SaveAppImageToSteamFile(stream, user, App.AppId, type))
                 {
                     imagesSaved = true;
-                    App.RaisePropertyChanged(type switch
+                    SteamAppInventoryReader.NotifyDisplayChange(App, type switch
                     {
                         SteamGridItemType.Header => nameof(App.HeaderLogoStream),
                         SteamGridItemType.Logo => nameof(App.LibraryLogoStream),

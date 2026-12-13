@@ -1,15 +1,13 @@
 using BD.SteamClient.Constants;
 using BD.WTTS.UI.Views.Pages;
-using System.Runtime.CompilerServices;
 
 namespace BD.WTTS.UI.ViewModels;
 
 public sealed partial class GameListPageViewModel : TabItemViewModel
 {
-    // Search metadata follows the lifetime of the model's name, including rename/refresh.
-    readonly ConditionalWeakTable<string, string[]> dictPinYinArray = new();
-    // Above the 128-game read batch; larger filter changes can still reset efficiently.
-    const int ListResetThreshold = 256;
+    readonly GameLibraryProjection.InventoryRows rows = new();
+    readonly SerialDisposable inventory = new();
+    readonly IObservable<(Func<SteamApp, bool> Predicate, IComparer<SteamApp> Comparer)> viewChanges;
 
     public GameListPageViewModel()
     {
@@ -55,26 +53,22 @@ public sealed partial class GameListPageViewModel : TabItemViewModel
 
         var sortComparer = this.ObserveValue(nameof(SortIndex), static x => x.SortIndex)
             .DistinctUntilChanged()
-            .ObserveOn(RxSchedulers.TaskpoolScheduler)
             .Select(CreateSortComparer);
 
-        var searchText = this.ObserveValue(nameof(SearchText), static x => x.SearchText);
-        var nameFilter = searchText.Take(1)
-            .Concat(searchText.Skip(1).Throttle(TimeSpan.FromMilliseconds(250), RxSchedulers.TaskpoolScheduler))
+        var queries = this.ObserveValue(nameof(SearchText), static x => x.SearchText)
             .DistinctUntilChanged()
-            .ObserveOn(RxSchedulers.TaskpoolScheduler)
-            .Select(PredicateName);
+            .Select((text, index) => index == 0 || string.IsNullOrWhiteSpace(text)
+                ? Observable.Return(text)
+                : Observable.Timer(TimeSpan.FromMilliseconds(150), RxSchedulers.TaskpoolScheduler).Select(_ => text));
+        var nameFilter = Observable.Switch(queries).Select(GameListDisplayHelper.CreateSearchPredicate);
 
         var installFilter = this.ObserveValue(nameof(IsInstalledFilter), static x => x.IsInstalledFilter)
-            .ObserveOn(RxSchedulers.TaskpoolScheduler)
             .Select(PredicateInstalled);
 
         var isCloudArchiveFilter = this.ObserveValue(nameof(IsCloudArchiveFilter), static x => x.IsCloudArchiveFilter)
-            .ObserveOn(RxSchedulers.TaskpoolScheduler)
             .Select(PredicateCloudArchive);
 
         var typeFilter = this.ObserveValue(nameof(EnableAppTypeFiltres), static x => x.EnableAppTypeFiltres)
-            .ObserveOn(RxSchedulers.TaskpoolScheduler)
             .Select(PredicateType);
 
         var filter = Observable.CombineLatest(nameFilter, typeFilter, installFilter, isCloudArchiveFilter,
@@ -95,22 +89,10 @@ public sealed partial class GameListPageViewModel : TabItemViewModel
             })
             .AddTo(this);
 
-        SteamConnectService.Current.SteamApps
-            .Connect()
-            .Throttle(TimeSpan.FromMilliseconds(250), RxSchedulers.TaskpoolScheduler)
-            .Subscribe(_ => CalcTypeCount())
-            .AddTo(this);
-
-        SteamConnectService.Current.SteamApps
-            .Connect()
-            .ObserveOn(RxSchedulers.TaskpoolScheduler)
-            .Filter(filter)
-            // Keep realized covers when a normal inventory batch arrives.
-            .Sort(sortComparer, resetThreshold: ListResetThreshold)
-            .ObserveOn(RxSchedulers.MainThreadScheduler)
-            .Bind(out _SteamApps, resetThreshold: ListResetThreshold)
-            .Subscribe()
-            .AddTo(this);
+        _SteamApps = rows.View;
+        viewChanges = filter.CombineLatest(sortComparer, static (predicate, comparer) => (predicate, comparer));
+        inventory.AddTo(this);
+        ConnectInventory();
 
         ShowHideAppCommand = ReactiveCommand.Create(() =>
         {
@@ -132,9 +114,23 @@ public sealed partial class GameListPageViewModel : TabItemViewModel
         OpenLinkUrlCommand = ReactiveCommand.Create<string>(async url => await Browser2.OpenAsync(url));
     }
 
+    void ConnectInventory()
+    {
+        if (inventory.Disposable != null || Disposed) return;
+        var steam = SteamConnectService.Current;
+        var projection = new GameLibraryProjection(steam, ApplyTypeCounts, rows);
+        inventory.Disposable = new CompositeDisposable(
+            projection,
+            steam.ObserveValue(nameof(steam.IsLoadingGameList), static x => x.IsLoadingGameList)
+                .Where(static loading => !loading)
+                .Subscribe(_ => projection.FinishLoading()),
+            viewChanges.Subscribe(view => projection.SetView(view.Predicate, view.Comparer)));
+    }
+
     public override void Activation()
     {
-        if (IsFirstActivation && !SteamConnectService.Current.SteamApps.Items.Any())
+        ConnectInventory();
+        if (IsFirstActivation && SteamConnectService.Current.SteamApps.Count == 0)
         {
             Task2.InBackground(SteamConnectService.Current.RefreshGamesListAsync);
         }
@@ -143,12 +139,11 @@ public sealed partial class GameListPageViewModel : TabItemViewModel
 
     public override void Deactivation()
     {
+        // The nested navigation frame retires pages without disposing their view models.
+        // Release the service subscriptions and any games belonging to the previous account.
+        inventory.Disposable = null;
+        rows.Apply([], 0);
         base.Deactivation();
-    }
-
-    Func<SteamApp, bool> PredicateName(string? text)
-    {
-        return s => GameListDisplayHelper.MatchesSearch(s, text, dictPinYinArray);
     }
 
     Func<SteamApp, bool> PredicateType(IEnumerable<EnumModel<SteamAppType>>? types)
@@ -182,23 +177,13 @@ public sealed partial class GameListPageViewModel : TabItemViewModel
         get => EnableAppTypeFiltres != null ? string.Join(',', EnableAppTypeFiltres.Select(s => s.LocalizationName)) : null;
     }
 
-    public void CalcTypeCount()
+    void ApplyTypeCounts(IReadOnlyDictionary<SteamAppType, int> counts)
     {
-        var counts = new Dictionary<SteamAppType, int>();
-        foreach (var app in SteamConnectService.Current.SteamApps.Items)
-        {
-            counts.TryGetValue(app.Type, out var count);
-            counts[app.Type] = count + 1;
-        }
+        if (Disposed || AppTypeFiltres == null)
+            return;
 
-        MainThread2.BeginInvokeOnMainThread(() =>
-        {
-            if (Disposed || AppTypeFiltres == null)
-                return;
-
-            foreach (var item in AppTypeFiltres)
-                item.Count = counts.GetValueOrDefault(item.Value);
-        });
+        foreach (var item in AppTypeFiltres)
+            item.Count = counts.GetValueOrDefault(item.Value);
     }
 
     public static void InstallOrStartApp(SteamApp app)

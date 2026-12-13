@@ -333,9 +333,12 @@
                                                 <ui:FASymbolIcon Symbol="ChevronDown" FontSize="12" IsVisible="{Binding IsExpanded}" />
                                             </Panel>
                                             <Border Grid.Column="1" Width="76" Height="36" CornerRadius="4" ClipToBounds="True">
-                                                <spp:Image2 Width="76" Height="36" Stretch="UniformToFill" DecodeWidth="152"
-                                                            FallbackSource="avares://BD.WTTS.Client.Plugins.GameList/UI/Assets/defaultappimage.png"
-                                                            spp:SteamAppImageSource.App="{Binding App}" spp:SteamAppImageSource.IsHeader="True" />
+                                                <Panel>
+                                                    <Image Source="{x:Static spp:GameCover.Placeholder}" Stretch="UniformToFill"
+                                                           IsHitTestVisible="False" IsVisible="{Binding #HeaderImage.IsFailed}" />
+                                                    <spp:Image2 Name="HeaderImage" Width="76" Height="36" Stretch="UniformToFill" DecodeWidth="152"
+                                                                spp:SteamAppImageSource.App="{Binding App}" spp:SteamAppImageSource.IsHeader="True" />
+                                                </Panel>
                                             </Border>
                                             <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="3">
                                                 <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6"

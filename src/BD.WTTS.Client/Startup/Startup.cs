@@ -562,7 +562,7 @@ Failed to initialize FileSystem, access denied.
 
             // https://docs.microsoft.com/zh-cn/archive/msdn-magazine/2019/march/net-parse-the-command-line-with-system-commandline
             var rootCommand = new RootCommand(Strings.L10nCore_CommandLineTools);
-            ConfigureCommands(rootCommand);
+            ConfigureCommands(rootCommand, args);
 
             var exitCode = rootCommand.Parse(args).InvokeAsync().GetAwaiter().GetResult();
 
@@ -591,6 +591,7 @@ Failed to initialize FileSystem, access denied.
         }
         finally
         {
+            singleInstancePipeline?.Dispose();
             if (!IsDesignMode)
             {
                 try

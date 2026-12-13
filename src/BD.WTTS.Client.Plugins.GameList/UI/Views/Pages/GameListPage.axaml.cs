@@ -7,6 +7,7 @@ using Avalonia.Layout;
 using Avalonia.VisualTree;
 using BD.SteamClient.Constants;
 using BD.WTTS.Client.Resources;
+using BD.WTTS.UI.Views.Controls;
 using FluentAvalonia.UI.Controls;
 
 namespace BD.WTTS.UI.Views.Pages;
@@ -127,7 +128,7 @@ public partial class GameListPage : PageBase<GameListPageViewModel>
 
     private void GameItem_Tapped(object? sender, TappedEventArgs e)
     {
-        if (e.Handled || sender is not Control container || container.DataContext is not SteamApp app)
+        if (e.Handled || sender is not Control container || container.DataContext is not GameListItem { App: var app })
             return;
 
         if (IsInteractiveDescendant(e.Source as Visual, container))
@@ -151,7 +152,7 @@ public partial class GameListPage : PageBase<GameListPageViewModel>
 
     private void AppOpenLink_MenuItem_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        if (sender is MenuFlyoutItem item && item.DataContext is SteamApp app)
+        if (sender is MenuFlyoutItem item && item.DataContext is GameListItem { App: var app })
         {
             var url = item.Tag switch
             {

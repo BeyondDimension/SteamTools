@@ -194,6 +194,8 @@ public sealed partial class App : Application
         if (Ioc.Get_Nullable<INotificationService>() is INotificationService.ILifeCycle notificationLifecycle)
             notificationLifecycle.OnStartup();
         #endif
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime)
+            Dispatcher.UIThread.Post(() => Startup.Instance.NotifyUIReady(this));
     }
 
     //#if WINDOWS

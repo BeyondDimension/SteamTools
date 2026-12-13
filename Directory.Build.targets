@@ -142,6 +142,18 @@
   </PropertyGroup>
   <!-- SteamClient and the application must compile against the same formatter types. -->
   <ItemGroup Condition="'$(MSBuildProjectFullPath)' == '$(_WttsSteamClientProjectPath)'">
+    <!-- SAM.API is compiled from source by BD.SteamClient. Replace only the two
+         inventory wrappers to avoid DynamicInvoke and boxing on each Steam lookup. -->
+    <Compile Remove="..\..\ref\SteamAchievementManager\SAM.API\Wrappers\SteamApps001.cs;..\..\ref\SteamAchievementManager\SAM.API\Wrappers\SteamApps008.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src\ThirdParty\SAM.API\Wrappers\SteamApps001.cs" Link="ThirdParty\SAM.API\Wrappers\SteamApps001.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src\ThirdParty\SAM.API\Wrappers\SteamApps008.cs" Link="ThirdParty\SAM.API\Wrappers\SteamApps008.cs" />
+    <!-- Read both indexed formats without creating a temporary property tree per game.
+         Editing and complex metadata still use SteamClient's built-in readers. -->
+    <Compile Include="$(MSBuildThisFileDirectory)src\SteamAppInventoryReader.cs" Link="Models\SteamAppInventoryReader.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src\SteamAppLocalizedNames.cs" Link="Models\SteamAppLocalizedNames.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src\SteamServiceImpl.Inventory.cs" Link="Services.Implementation\SteamServiceImpl.Inventory.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src\SteamInventoryMetadata.cs" Link="Services.Implementation\SteamInventoryMetadata.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src\SteamAppManifestReader.cs" Link="Services.Implementation\SteamAppManifestReader.cs" />
     <PackageReference Remove="BD.Common" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)ref\Common\src\BD.Common\BD.Common.csproj" />
     <!-- App-info writes use Hashing directly. Keep the reference when removing Source Link's transitive copy. -->

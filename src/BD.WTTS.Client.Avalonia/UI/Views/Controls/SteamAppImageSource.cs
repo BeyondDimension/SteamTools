@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Avalonia.VisualTree;
 using BD.Avalonia8.Image2;
 using BD.SteamClient.Models;
 using BD.SteamClient.Services;
@@ -16,6 +17,9 @@ public static class SteamAppImageSource
 
     static readonly AttachedProperty<ImageState?> StateProperty =
         AvaloniaProperty.RegisterAttached<Image2, ImageState?>("State", typeof(SteamAppImageSource));
+
+    static readonly AttachedProperty<ScrollLoads?> ScrollLoadsProperty =
+        AvaloniaProperty.RegisterAttached<ScrollViewer, ScrollLoads?>("ScrollLoads", typeof(SteamAppImageSource));
 
     static SteamAppImageSource()
     {
@@ -39,10 +43,70 @@ public static class SteamAppImageSource
         return state;
     }
 
+    // Use a single timer per scrolling surface, not a task for each transient app.
+    // The first frame and isolated small scrolls can still start loading immediately.
+    sealed class ScrollLoads
+    {
+        readonly HashSet<ImageState> waiting = [];
+        readonly DispatcherTimer timer = new();
+        SteamCoverScrollDelay delay;
+
+        public ScrollLoads(ScrollViewer scroll)
+        {
+            scroll.PropertyChanged += OnScrolled;
+            timer.Tick += OnTick;
+        }
+
+        void OnScrolled(object? sender, AvaloniaPropertyChangedEventArgs change)
+        {
+            if (change.Property != ScrollViewer.OffsetProperty || sender is not ScrollViewer scroll)
+                return;
+
+            var delta = change.GetNewValue<Vector>() - change.GetOldValue<Vector>();
+            delay.Moved(Environment.TickCount64, Math.Abs(delta.Y) > Math.Max(96, scroll.Viewport.Height * .45));
+        }
+
+        public bool Defer(ImageState state)
+        {
+            var remaining = delay.Remaining(Environment.TickCount64);
+            if (remaining <= 0)
+                return false;
+            waiting.Add(state);
+            if (!timer.IsEnabled)
+            {
+                timer.Interval = TimeSpan.FromMilliseconds(remaining);
+                timer.Start();
+            }
+            return true;
+        }
+
+        public void Remove(ImageState state)
+        {
+            if (waiting.Remove(state) && waiting.Count == 0)
+                timer.Stop();
+        }
+
+        void OnTick(object? sender, EventArgs e)
+        {
+            var remaining = delay.Remaining(Environment.TickCount64);
+            if (remaining > 0)
+            {
+                timer.Interval = TimeSpan.FromMilliseconds(remaining);
+                return;
+            }
+            timer.Stop();
+            foreach (var state in waiting)
+                state.StartRequest();
+            waiting.Clear();
+        }
+    }
+
     sealed class ImageState
     {
         readonly Image2 image;
+        ScrollLoads? loads;
         SteamApp? subscribedApp;
+        IDisposable? observation;
         CancellationTokenSource? request;
         bool attached;
 
@@ -64,6 +128,7 @@ public static class SteamAppImageSource
         {
             attached = false;
             Refresh();
+            loads = null;
         }
 
         void OnAppPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -88,10 +153,11 @@ public static class SteamAppImageSource
 
         public void Refresh()
         {
+            loads?.Remove(this);
             request?.Cancel();
             request = null;
-            if (subscribedApp != null)
-                subscribedApp.PropertyChanged -= OnAppPropertyChanged;
+            observation?.Dispose();
+            observation = null;
             subscribedApp = null;
             image.Source = null!;
 
@@ -99,7 +165,21 @@ public static class SteamAppImageSource
                 return;
 
             subscribedApp = app;
-            app.PropertyChanged += OnAppPropertyChanged;
+            observation = SteamAppInventoryReader.ObserveDisplay(app, OnAppPropertyChanged);
+            if (loads == null && image.FindAncestorOfType<ScrollViewer>() is { } scroll)
+            {
+                loads = scroll.GetValue(ScrollLoadsProperty);
+                if (loads == null)
+                    scroll.SetValue(ScrollLoadsProperty, loads = new ScrollLoads(scroll));
+            }
+            if (loads?.Defer(this) != true)
+                StartRequest();
+        }
+
+        public void StartRequest()
+        {
+            if (!attached || subscribedApp is not { } app || request != null)
+                return;
             request = new CancellationTokenSource();
             var kind = GetIsHeader(image) ? SteamApp.LibCacheType.Header : SteamApp.LibCacheType.Library_Grid;
             _ = LoadAsync(app, kind, request);

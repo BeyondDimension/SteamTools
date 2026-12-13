@@ -16,18 +16,28 @@ internal sealed class RequestCacheRepository : CacheRepository<RequestCache, str
         if (!response.IsSuccessStatusCode)
             return; // 仅缓存成功的状态码
 
-        if (request.Headers.TryGetValues(ApiConstants.Headers.Request.SecurityKey, out var _) ||
-            request.Headers.TryGetValues(ApiConstants.Headers.Request.SecurityKeyHex, out var _))
-        {
-            // 加密的数据不进行缓存
+        if (!CanCache(request))
             return;
-        }
 
         var rspContent = response.Content;
         if (rspContent == null)
             return;
 
         var bytes = await rspContent.ReadAsByteArrayAsync(cancellationToken);
+        await SaveContentAsync(request, bytes, cancellationToken).ConfigureAwait(false);
+    }
+
+    // The ordinary HTTP handler and the single-buffer image path share the same
+    // exclusions, cache keys, files, and usage tracking.
+    static bool CanCache(HttpRequestMessage request) =>
+        !request.Headers.Contains(ApiConstants.Headers.Request.SecurityKey) &&
+        !request.Headers.Contains(ApiConstants.Headers.Request.SecurityKeyHex);
+
+    Task IRequestCacheRepository.SaveImageAsync(HttpRequestMessage request, byte[] image, CancellationToken cancellationToken)
+        => CanCache(request) ? SaveContentAsync(request, image, cancellationToken) : Task.CompletedTask;
+
+    async Task SaveContentAsync(HttpRequestMessage request, byte[] bytes, CancellationToken cancellationToken)
+    {
         if (!bytes.Any_Nullable())
             return;
 
@@ -88,7 +98,7 @@ internal sealed class RequestCacheRepository : CacheRepository<RequestCache, str
         if (cancellationToken.IsCancellationRequested)
             return;
 
-        key = UniqueKeyForRequest(requestUriString, request);
+        var key = UniqueKeyForRequest(requestUriString, request);
 
         var entity = new RequestCache
         {
@@ -123,12 +133,11 @@ internal sealed class RequestCacheRepository : CacheRepository<RequestCache, str
         var requestUriString = IRequestCacheRepository.GetOriginalRequestUri(request);
         key = UniqueKeyForRequest(requestUriString, request);
 
-        var entity = await FirstOrDefaultAsync(x => x.Id == key &&
-            x.HttpMethod == request.Method.Method &&
-            x.RequestUri == requestUriString,
-            cancellationToken);
-
-        if (!cancellationToken.IsCancellationRequested && entity != null)
+        // Id is the primary key. Validate the original URI and verb after lookup
+        // without constructing a new SQLite expression tree for every cover.
+        var entity = await FindAsync(key, cancellationToken).ConfigureAwait(false);
+        if (!cancellationToken.IsCancellationRequested && entity != null &&
+            entity.HttpMethod == request.Method.Method && entity.RequestUri == requestUriString)
         {
             Task2.InBackground(async () =>
             {

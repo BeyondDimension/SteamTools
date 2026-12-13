@@ -1,4 +1,7 @@
+using System.Buffers;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using Avalonia.Threading;
 using BD.SteamClient.Models;
 using BD.SteamClient.Services;
@@ -12,8 +15,14 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
     readonly GameSaveScanner scanner;
     readonly GameSaveBackupService backups;
     readonly GameSaveSettingsStore settingsStore;
-    readonly Dictionary<uint, GameSaveGameItemViewModel> games = [];
-    readonly ObservableCollectionExtended<GameSaveGameItemViewModel> filteredGames = [];
+    Dictionary<uint, GameSaveGameItemViewModel> games = [];
+    EmptyGames emptyGames = new();
+    List<GameSaveGameItemViewModel>? beforeSearch;
+    int KnownGameCount => games.Count + emptyGames.Count;
+    WeakReference<InactiveLibrary>? inactiveLibrary;
+    Dictionary<uint, (bool Selected, bool Expanded)>? savedChoices;
+    bool releaseAfterMutation;
+    readonly SaveRows filteredGames = [];
     GameSaveSettings settings;
     IReadOnlyList<GameSaveAccountInfo> accounts = [];
     GameSaveAccountInfo? selectedAccount;
@@ -23,6 +32,7 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
     CancellationTokenSource? accountRefresh;
     string? steamRootPath;
     string searchText = "";
+    string filterText = "";
     int filterIndex;
     int sortIndex;
     int selectedCount;
@@ -66,8 +76,8 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
     public bool CanSelectAll => CanMutate && GamesWithSavesCount > selectedCount;
     public string SelectedGamesDisplay => string.Format(Strings.GameList_Saves_SelectedGames, selectedCount);
     public bool ShowEmptyState => !IsScanning && filteredGames.Count == 0;
-    public string EmptyTitle => games.Count == 0 ? Strings.GameList_Saves_EmptyGames : Strings.GameList_Saves_EmptyFilter;
-    public string EmptyHint => games.Count == 0 ? Strings.GameList_Saves_EmptyGamesHint : Strings.GameList_Saves_EmptyFilterHint;
+    public string EmptyTitle => KnownGameCount == 0 ? Strings.GameList_Saves_EmptyGames : Strings.GameList_Saves_EmptyFilter;
+    public string EmptyHint => KnownGameCount == 0 ? Strings.GameList_Saves_EmptyGamesHint : Strings.GameList_Saves_EmptyFilterHint;
 
     public long TotalSavesBytes { get; private set; }
     public long TotalScreenshotsBytes { get; private set; }
@@ -152,8 +162,12 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
             if (searchText == (value ?? ""))
                 return;
 
+            var query = value?.Trim() ?? "";
+            if (!IsScanning && !IsMutating && filterText.Length == 0 && query.Length != 0 && filteredGames.Count >= 1024)
+                beforeSearch = [.. filteredGames];
+            filterText = query;
             this.RaiseAndSetIfChanged(ref searchText, value ?? "");
-            ApplyFilter();
+            ApplyFilter(searchChanged: true);
         }
     }
 
@@ -185,6 +199,7 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
 
     public Task EnsureScannedAsync()
     {
+        releaseAfterMutation = false;
         if (hasScanned || scan != null)
             return Task.CompletedTask;
         if (IsMutating)
@@ -192,6 +207,26 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
             rescanAfterMutation = true;
             return Task.CompletedTask;
         }
+        if (inactiveLibrary != null && inactiveLibrary.TryGetTarget(out var cached))
+        {
+            inactiveLibrary = null;
+            savedChoices = null;
+            games = cached.Games;
+            emptyGames = cached.Empty;
+            hasScanned = true;
+            SetDiscoveryCount(KnownGameCount);
+            UpdateMetrics();
+            NotifySelection();
+            if (cached.Filter == filterIndex && cached.Sort == sortIndex && cached.Query == filterText)
+            {
+                filteredGames.ReplaceAll(cached.Visible);
+                NotifyEmptyState();
+            }
+            else
+                ApplyFilter();
+            return Task.CompletedTask;
+        }
+
         return RescanAsync(refreshAccounts: true);
     }
 
@@ -202,6 +237,8 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
 
         accountRefresh?.Cancel();
         CancelScan(restoreAccount: false);
+        inactiveLibrary = null;
+        beforeSearch = null;
         refreshedBackups = null;
         var session = new ScanSession();
         scan = session;
@@ -267,7 +304,7 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
         session.Installed.Cancel();
         session.Background.Cancel();
         if (IsScanningInstalled)
-            SetDiscoveryCount(games.Count);
+            SetDiscoveryCount(KnownGameCount);
         SetScanPhase(installed: false, background: false);
         if (restoreAccount)
             SetAccount(scannedAccount);
@@ -279,10 +316,53 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
     {
         rescanAfterMutation = false;
         accountRefresh?.Cancel();
-        if (scan != null)
+        var active = scan;
+        if (active != null)
             hasScanned = false;
 
         CancelScan();
+        if (IsMutating)
+        {
+            releaseAfterMutation = true;
+            return;
+        }
+
+        ReleaseInactiveRows(active);
+    }
+
+    // The navigation frame retains this page. Keep quick returns cheap, but allow a
+    // collection to reclaim large inventories, including games from a previous refresh.
+    void ReleaseInactiveRows(ScanSession? active)
+    {
+        releaseAfterMutation = false;
+        beforeSearch = null;
+        if (KnownGameCount + (active?.PreviousRows.Count ?? 0) < 4096 && active?.Choices == null)
+            return;
+
+        if (hasScanned)
+            inactiveLibrary = new(new(games, emptyGames, [.. filteredGames], filterIndex, sortIndex, filterText));
+        if (active != null)
+        {
+            savedChoices ??= active.Choices;
+            RememberChoices(active.PreviousRows);
+        }
+        RememberChoices(games);
+        hasScanned = false;
+        games = [];
+        emptyGames = new();
+        refreshedBackups = null;
+        filteredGames.Release();
+        SetDiscoveryCount(0);
+        UpdateMetrics();
+        NotifySelection();
+        NotifyEmptyState();
+
+        void RememberChoices(Dictionary<uint, GameSaveGameItemViewModel> rows)
+        {
+            foreach (var (id, row) in rows)
+                if (row.IsSelected || row.IsExpanded)
+                    (savedChoices ??= [])[id] = (row.IsSelected, row.IsExpanded);
+        }
     }
 
     async Task ScanAsync(ScanSession session, bool refreshAccounts)
@@ -318,7 +398,7 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
             {
                 SetAccount(scannedAccount);
                 if (IsScanningInstalled)
-                    SetDiscoveryCount(games.Count);
+                    SetDiscoveryCount(KnownGameCount);
                 ShowError(Strings.GameList_Saves_ScanFailed, ex);
             }
         }
@@ -336,6 +416,8 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
             }
             session.Installed.Dispose();
             session.Background.Dispose();
+            session.PreviousRows = [];
+            session.Choices = null;
         }
     }
 
@@ -371,13 +453,20 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
 
     void PublishInstalled(ScanSession session, IReadOnlyList<GameSaveEntry> entries, GameSaveAccountInfo? account, string? steamRoot)
     {
-        if (scannedAccount?.SteamId64 == account?.SteamId64)
+        if (scannedAccount?.SteamId64 == account?.SteamId64 &&
+            GameSaveFileSystem.PathComparer.Equals(scannedAccount?.UserdataPath, account?.UserdataPath) &&
+            GameSaveFileSystem.PathComparer.Equals(steamRootPath, steamRoot))
+        {
             session.PreviousRows = new(games);
+            session.Choices = savedChoices;
+        }
+        savedChoices = null;
 
         updateInProgress = true;
         try
         {
             games.Clear();
+            emptyGames = new();
             foreach (var entry in entries)
                 games.Add(entry.AppId, ReuseOrCreateRow(session, entry));
         }
@@ -391,7 +480,7 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
         SetDiscoveryCount(games.Count);
         SetProgress(0, 0);
         UpdateMetrics();
-        UpdateSelection();
+        NotifySelection();
         ApplyFilter();
         SetScanPhase(installed: false, background: true);
     }
@@ -399,11 +488,17 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
     void PublishBackground(ScanSession session, IReadOnlyList<GameSaveEntry> entries)
     {
         updateInProgress = true;
+        List<GameSaveGameItemViewModel>? additions = null;
         try
         {
             foreach (var entry in entries)
             {
                 if (session.RestoredApps.Contains(entry.AppId))
+                    continue;
+
+                if (filterIndex != 5 && refreshedBackups?.Contains(entry.AppId) != true &&
+                    session.Choices?.ContainsKey(entry.AppId) != true && !session.PreviousRows.ContainsKey(entry.AppId) &&
+                    emptyGames.TryAdd(entry))
                     continue;
 
                 if (games.TryGetValue(entry.AppId, out var row))
@@ -420,16 +515,20 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
 
                 AccumulateMetrics(row, 1);
                 if (MatchesFilter(row))
-                    InsertSorted(row);
+                    (additions ??= new(entries.Count)).Add(row);
             }
+            if (additions is { Count: 1 })
+                InsertSorted(additions[0]);
+            else if (additions != null)
+                filteredGames.Merge(additions, CompareGames);
         }
         finally
         {
             updateInProgress = false;
         }
-        SetDiscoveryCount(Math.Max(TotalDiscoveredGamesCount, games.Count));
+        SetDiscoveryCount(Math.Max(TotalDiscoveredGamesCount, KnownGameCount));
         NotifyMetrics();
-        UpdateSelection();
+        NotifySelection();
         NotifyEmptyState();
     }
 
@@ -437,16 +536,22 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
     {
         var current = CurrentEntry(entry);
         if (!session.PreviousRows.Remove(entry.AppId, out var row))
-            return CreateRow(current);
-
-        row.UpdateEntry(current);
+            row = CreateRow(current);
+        else
+            row.UpdateEntry(current, emptyGames.GetTemplate(current));
+        if (session.Choices != null && session.Choices.Remove(entry.AppId, out var choice))
+        {
+            row.IsExpanded = choice.Expanded;
+            row.IsSelected = choice.Selected;
+        }
         return row;
     }
 
     GameSaveEntry CurrentEntry(GameSaveEntry entry) => refreshedBackups is { } history
         ? entry with { Backups = history[entry.AppId].ToArray() } : entry;
 
-    GameSaveGameItemViewModel CreateRow(GameSaveEntry entry) => new(this, entry, UpdateSelection);
+    GameSaveGameItemViewModel CreateRow(GameSaveEntry entry) =>
+        new(this, entry.Identity, emptyGames.GetTemplate(entry) ?? entry);
 
     GameSaveAccountInfo? SetAccounts(IReadOnlyList<GameSaveAccountInfo> discovered, long? requestedId)
     {
@@ -477,10 +582,31 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
         this.RaisePropertyChanged(nameof(SelectedAccount));
     }
 
-    void ApplyFilter()
+    void ApplyFilter(bool searchChanged = false)
     {
-        var sorted = games.Values.Where(MatchesFilter).Order(Comparer<GameSaveGameItemViewModel>.Create(CompareGames));
-        filteredGames.Load(sorted);
+        // All rows matching the previous non-text filters were already sorted. Keep
+        // that order for this search only, invalidating it on changes to data or sorting.
+        if (searchChanged && beforeSearch is { } ordered)
+        {
+            if (filterText.Length == 0)
+            {
+                beforeSearch = null;
+                filteredGames.ReplaceAll(ordered);
+            }
+            else
+                filteredGames.ReplaceAll(SearchOrdered(ordered, filterText));
+        }
+        else
+        {
+            beforeSearch = null;
+            if (filterIndex == 5)
+                emptyGames.Materialize(this);
+            var sorted = filterIndex == 5 && filterText.Length == 0
+                ? new List<GameSaveGameItemViewModel>(games.Values)
+                : games.Values.Where(MatchesFilter).ToList();
+            SaveRows.EnsureSorted(sorted, CompareGames);
+            filteredGames.ReplaceAll(sorted);
+        }
         NotifyEmptyState();
     }
 
@@ -491,40 +617,96 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
         this.RaisePropertyChanged(nameof(EmptyHint));
     }
 
+    // Only used for an idle, already sorted snapshot. Each partition reads immutable
+    // scan names and IDs and writes its own flags. Publish once, in the original order.
+    static List<GameSaveGameItemViewModel> SearchOrdered(List<GameSaveGameItemViewModel> ordered, string query)
+    {
+        var count = ordered.Count;
+        if (count < 8192)
+            return ordered.Where(row => MatchesText(row, query)).ToList();
+
+        var flags = ArrayPool<bool>.Shared.Rent(count);
+        try
+        {
+            var partitions = Math.Min(4, Environment.ProcessorCount);
+            var matches = 0;
+            Parallel.For(0, partitions, part =>
+            {
+                var end = (int)((long)count * (part + 1) / partitions);
+                var found = 0;
+                for (int i = (int)((long)count * part / partitions); i < end; i++)
+                {
+                    var match = MatchesText(ordered[i], query);
+                    flags[i] = match;
+                    if (match) found++;
+                }
+                Interlocked.Add(ref matches, found);
+            });
+            if (matches == count) return ordered;
+            var result = new List<GameSaveGameItemViewModel>(matches);
+            if (matches != 0)
+                for (int i = 0; i < count; i++)
+                    if (flags[i]) result.Add(ordered[i]);
+            return result;
+        }
+        finally
+        {
+            ArrayPool<bool>.Shared.Return(flags);
+        }
+    }
+
     bool MatchesFilter(GameSaveGameItemViewModel game)
     {
-        var query = searchText.Trim();
+        var query = filterText;
         return (filterIndex switch
         {
-            1 => game.Entry.IsInstalled,
+            1 => game.IsInstalled,
             2 => game.HasLocalSaves,
             3 => game.HasScreenshots,
             4 => game.HasBackups,
             5 => true,
             _ => game.HasLocalSaves || game.HasScreenshots,
-        }) && (query.Length == 0 || game.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
-            game.Entry.AppId.ToString(CultureInfo.InvariantCulture).Contains(query, StringComparison.Ordinal));
+        }) && (query.Length == 0 || MatchesText(game, query));
+    }
+
+    static bool MatchesText(GameSaveGameItemViewModel game, string query) =>
+        game.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase) || MatchesId(game.AppId, query);
+
+    static bool MatchesId(uint appId, string query)
+    {
+        if (query.Length > 10 || !char.IsAsciiDigit(query[0]))
+            return false;
+
+        Span<char> digits = stackalloc char[10];
+        return appId.TryFormat(digits, out var length, provider: CultureInfo.InvariantCulture) &&
+            digits[..length].Contains(query, StringComparison.Ordinal);
     }
 
     int CompareGames(GameSaveGameItemViewModel left, GameSaveGameItemViewModel right)
     {
         var bySort = sortIndex switch
         {
-            1 => right.Entry.TotalBytes.CompareTo(left.Entry.TotalBytes),
-            2 => right.Entry.ScreenshotBytes.CompareTo(left.Entry.ScreenshotBytes),
+            1 => right.SaveBytes.CompareTo(left.SaveBytes),
+            2 => right.ScreenshotBytes.CompareTo(left.ScreenshotBytes),
             3 => Nullable.Compare(right.LastModifiedUtc, left.LastModifiedUtc),
             4 => 0,
-            _ => right.Entry.TotalOccupiedBytes.CompareTo(left.Entry.TotalOccupiedBytes),
+            _ => right.TotalOccupiedBytes.CompareTo(left.TotalOccupiedBytes),
         };
         if (bySort != 0)
             return bySort;
 
-        var byName = StringComparer.CurrentCultureIgnoreCase.Compare(left.Name, right.Name);
-        return byName != 0 ? byName : left.Entry.AppId.CompareTo(right.Entry.AppId);
+        var byName = string.Compare(left.Name, right.Name, StringComparison.CurrentCultureIgnoreCase);
+        return byName != 0 ? byName : left.AppId.CompareTo(right.AppId);
     }
 
     void InsertSorted(GameSaveGameItemViewModel row)
     {
+        if (filteredGames.Count == 0 || CompareGames(filteredGames[^1], row) < 0)
+        {
+            filteredGames.Add(row);
+            return;
+        }
+
         var start = 0;
         var end = filteredGames.Count;
         while (start < end)
@@ -549,14 +731,20 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
             foreach (var game in games.Values)
                 game.IsSelected = selected;
             if (scan is { } activeScan)
+            {
                 foreach (var pending in activeScan.PreviousRows.Values)
                     pending.IsSelected = selected;
+                if (activeScan.Choices is { } pendingChoices)
+                    foreach (var (id, choice) in pendingChoices)
+                        pendingChoices[id] = (selected, choice.Expanded);
+            }
         }
         finally
         {
             updateInProgress = false;
         }
-        UpdateSelection();
+        selectedCount = games.Values.Count(game => game.IsSelected);
+        NotifySelection();
     }
 
     public void SetAllExpanded(bool expanded)
@@ -565,12 +753,12 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
             game.IsExpanded = expanded;
     }
 
-    void UpdateSelection()
+    internal void SelectionChanged(GameSaveGameItemViewModel game)
     {
-        if (updateInProgress)
+        if (updateInProgress || !IsCurrent(game))
             return;
 
-        selectedCount = games.Values.Count(game => game.IsSelected);
+        selectedCount += game.IsSelected ? 1 : -1;
         NotifySelection();
     }
 
@@ -587,6 +775,7 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
         TotalSavesBytes = TotalScreenshotsBytes = TotalBackupsBytes = 0;
         TotalSaveFilesCount = TotalScreenshotsCount = TotalBackupsCount = 0;
         GamesWithSavesCount = GamesWithScreenshotsCount = gamesWithDataCount = 0;
+        selectedCount = 0;
         foreach (var game in games.Values)
             AccumulateMetrics(game, 1);
         NotifyMetrics();
@@ -594,15 +783,16 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
 
     void AccumulateMetrics(GameSaveGameItemViewModel game, int direction)
     {
-        TotalSavesBytes += direction * game.Entry.TotalBytes;
-        TotalScreenshotsBytes += direction * game.Entry.ScreenshotBytes;
+        TotalSavesBytes += direction * game.SaveBytes;
+        TotalScreenshotsBytes += direction * game.ScreenshotBytes;
         TotalBackupsBytes += direction * game.BackupBytes;
-        TotalSaveFilesCount += direction * (long)game.Entry.TotalFileCount;
-        TotalScreenshotsCount += direction * (long)game.Entry.ScreenshotCount;
+        TotalSaveFilesCount += direction * (long)game.SaveFileCount;
+        TotalScreenshotsCount += direction * (long)game.ScreenshotCount;
         TotalBackupsCount += direction * (long)game.BackupCount;
         GamesWithSavesCount += game.HasLocalSaves ? direction : 0;
         GamesWithScreenshotsCount += game.HasScreenshots ? direction : 0;
         gamesWithDataCount += game.HasLocalSaves || game.HasScreenshots ? direction : 0;
+        selectedCount += game.IsSelected ? direction : 0;
     }
 
     void NotifyMetrics()
@@ -669,26 +859,144 @@ public sealed partial class GameSavesPageViewModel : ViewModelBase
         this.RaisePropertyChanged(nameof(AutoBackupBeforeRestore));
     }
 
+    // An ItemsRepeater resets its realized controls (including cover loads) on every Reset.
+    // Most uninstalled games have no files and arrive in name order, so append them as a range.
+    sealed class SaveRows : ObservableCollection<GameSaveGameItemViewModel>
+    {
+        internal void Release()
+        {
+            Clear();
+            ((List<GameSaveGameItemViewModel>)Items).TrimExcess();
+        }
+
+        internal void ReplaceAll(List<GameSaveGameItemViewModel> rows)
+        {
+            CheckReentrancy();
+            var items = (List<GameSaveGameItemViewModel>)Items;
+            if (items.SequenceEqual(rows))
+                return;
+
+            items.Clear();
+            items.AddRange(rows);
+            Notify(new(NotifyCollectionChangedAction.Reset));
+        }
+
+        internal static void EnsureSorted(List<GameSaveGameItemViewModel> additions, Comparison<GameSaveGameItemViewModel> compare)
+        {
+            for (int i = 1; i < additions.Count; i++)
+            {
+                if (compare(additions[i - 1], additions[i]) <= 0)
+                    continue;
+                additions.Sort(compare);
+                break;
+            }
+        }
+
+        internal void Merge(List<GameSaveGameItemViewModel> additions, Comparison<GameSaveGameItemViewModel> compare)
+        {
+            CheckReentrancy();
+            EnsureSorted(additions, compare);
+            var items = (List<GameSaveGameItemViewModel>)Items;
+            var start = items.Count;
+            items.AddRange(additions);
+            if (start == 0 || compare(items[start - 1], additions[0]) <= 0)
+            {
+                Notify(new(NotifyCollectionChangedAction.Add, additions, start));
+                return;
+            }
+
+            // The new rows can interleave with installed games or earlier saves. Merge
+            // backwards in place so the unread prefix is never overwritten.
+            int old = start - 1, next = additions.Count - 1, write = items.Count - 1;
+            while (next >= 0)
+                items[write--] = old >= 0 && compare(items[old], additions[next]) > 0
+                    ? items[old--] : additions[next--];
+            Notify(new(NotifyCollectionChangedAction.Reset));
+        }
+
+        void Notify(NotifyCollectionChangedEventArgs change)
+        {
+            OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
+            OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
+            OnCollectionChanged(change);
+        }
+    }
+
+    // Uninstalled games with no files, diagnostics or backups cannot appear
+    // under any filter except "All". One scan has a single pair of validated roots.
+    // Retain the snapshot name and ID, even if the live SteamApp is edited later.
+    sealed class EmptyGames
+    {
+        readonly List<GameSaveIdentity> entries = [];
+        GameSaveEntry? template;
+
+        internal int Count => entries.Count;
+
+        internal GameSaveEntry? GetTemplate(GameSaveEntry entry)
+        {
+            if (entry.IsInstalled || entry.Backups.Count != 0 ||
+                (!entry.HasMissingPaths && (entry.Locations.Count != 0 || entry.Screenshots != null)) ||
+                (template != null && (entry.HasMissingPaths != template.HasMissingPaths ||
+                    entry.SteamId32 != template.SteamId32 || entry.SteamId64 != template.SteamId64)))
+                return null;
+
+            return template ??= entry;
+        }
+
+        internal bool TryAdd(GameSaveEntry entry)
+        {
+            if (GetTemplate(entry) == null)
+                return false;
+            entries.Add(entry.Identity);
+            return true;
+        }
+
+        internal void Materialize(GameSavesPageViewModel page, ILookup<uint, GameSaveBackupSummary>? backups = null)
+        {
+            if (template == null || backups?.Count == 0)
+                return;
+
+            if (backups == null)
+                page.games.EnsureCapacity(page.KnownGameCount);
+            entries.RemoveAll(item =>
+            {
+                if (backups != null && !backups.Contains(item.AppId))
+                    return false;
+                page.games.Add(item.AppId, new(page, item, template));
+                return true;
+            });
+            if (entries.Count == 0)
+                page.emptyGames = new();
+        }
+    }
+
+    sealed record InactiveLibrary(Dictionary<uint, GameSaveGameItemViewModel> Games, EmptyGames Empty,
+        List<GameSaveGameItemViewModel> Visible, int Filter, int Sort, string Query);
+
     sealed class ScanSession
     {
         internal CancellationTokenSource Installed { get; } = new();
         internal CancellationTokenSource Background { get; } = new();
         internal Dictionary<uint, GameSaveGameItemViewModel> PreviousRows { get; set; } = [];
+        internal Dictionary<uint, (bool Selected, bool Expanded)>? Choices { get; set; }
         internal HashSet<uint> RestoredApps { get; } = [];
     }
 
-    sealed class ScanProgress(Action<GameSavePhasedScanProgress> publish) : IProgress<GameSavePhasedScanProgress>
+    sealed class ScanProgress(Action<GameSavePhasedScanProgress> publish)
+        : IProgress<GameSavePhasedScanProgress>, GameSaveScanner.IProgressFilter
     {
         long lastUpdate;
 
-        public void Report(GameSavePhasedScanProgress progress)
+        public bool ShouldReport(int processed, int total)
         {
             var now = Environment.TickCount64;
-            if (progress.ProcessedInPhase != 0 && progress.ProcessedInPhase != progress.TotalInPhase && now - lastUpdate < 75)
-                return;
+            if (processed != 0 && processed != total && now - lastUpdate < 75)
+                return false;
 
             lastUpdate = now;
-            publish(progress);
+            return true;
         }
+
+        public void Report(GameSavePhasedScanProgress progress) => publish(progress);
     }
 }

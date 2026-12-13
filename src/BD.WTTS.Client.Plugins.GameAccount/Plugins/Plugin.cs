@@ -42,7 +42,8 @@ public sealed class Plugin : PluginBase<Plugin>, IPlugin
             s.GetRequiredService<IOptionsMonitor<GameAccountSettings_>>().CurrentValue);
 
         services.AddSingleton<IPlatformSwitcher, BasicPlatformSwitcher>()
-                .AddSingleton<IPlatformSwitcher, SteamPlatformSwitcher>();
+                .AddSingleton<IPlatformSwitcher, SteamPlatformSwitcher>()
+                .AddSingleton(static _ => new SteamAccountPlatform());
     }
 
     public override void OnAddAutoMapper(IMapperConfigurationExpression cfg)
@@ -57,7 +58,7 @@ public sealed class Plugin : PluginBase<Plugin>, IPlugin
 
     public override ValueTask OnInitializeAsync()
     {
-        IViewModelManager.Instance.Get<GameAccountPageViewModel>();
+        Ioc.Get<SteamAccountPlatform>();
         return default;
     }
 }

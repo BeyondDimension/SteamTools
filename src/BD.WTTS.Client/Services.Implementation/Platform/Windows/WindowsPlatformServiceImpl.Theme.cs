@@ -1,4 +1,5 @@
 #if WINDOWS
+using Microsoft.Win32.SafeHandles;
 
 // ReSharper disable once CheckNamespace
 namespace BD.WTTS.Services.Implementation;
@@ -8,88 +9,140 @@ partial class WindowsPlatformServiceImpl
     const string Themes_Personalize = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     const string AppsUseLightTheme = "AppsUseLightTheme";
 
+    internal static bool? DecodeAppTheme(object? value) => value switch
+    {
+        1 or "1" => true,
+        0 or "0" => false,
+        _ => null,
+    };
+
     public bool? IsLightOrDarkTheme
     {
         get
         {
-            // 设置 - 个性化 - 颜色 - 选择你的默认 Windows 模式 SystemUsesLightTheme
-            // 设置 - 个性化 - 颜色 - 选择默认应用模式 AppsUseLightTheme
-            if (OperatingSystem2.IsWindows10AtLeast())
+            if (!OperatingSystem2.IsWindows10AtLeast()) return null;
+            try
             {
-                try
-                {
-                    var value = Registry.CurrentUser.Read(Themes_Personalize, AppsUseLightTheme);
-                    switch (value)
-                    {
-                        case "1":
-                            return true;
-                        case "0":
-                            return false;
-                    }
-                }
-                catch
-                {
-                }
+                using var key = Registry.CurrentUser.OpenSubKey(Themes_Personalize);
+                return DecodeAppTheme(key?.GetValue(AppsUseLightTheme));
             }
-            return null;
+            catch (Exception e) when (IsRegistryError(e))
+            {
+                return null;
+            }
         }
     }
 
-    ManagementEventWatcher? isLightOrDarkThemeWatch;
+    static bool IsRegistryError(Exception e) =>
+        e is IOException or UnauthorizedAccessException or System.Security.SecurityException;
+
+    ThemeWatcher? isLightOrDarkThemeWatch;
 
     public void SetLightOrDarkThemeFollowingSystem(bool enable)
     {
-        var major = Environment.OSVersion.Version.Major;
-        if (major < 10 || (major == 10 && Environment.OSVersion.Version.Build < 18282)) return;
+        if (!enable)
+        {
+            Interlocked.Exchange(ref isLightOrDarkThemeWatch, null)?.Dispose();
+            return;
+        }
 
-        var currentUser = WindowsIdentity.GetCurrent()?.User;
-        if (currentUser == null) return;
+        if (disposedValue || isLightOrDarkThemeWatch != null ||
+            !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18282)) return;
 
         try
         {
-            if (enable)
+            var key = Registry.CurrentUser.OpenSubKey(Themes_Personalize);
+            if (key == null) return;
+            var watcher = new ThemeWatcher(key);
+            try
             {
-                if (isLightOrDarkThemeWatch == null)
-                {
-                    var queryStr_ = @"SELECT * FROM RegistryValueChangeEvent WHERE Hive = 'HKEY_USERS' AND KeyPath = '{0}\\{1}' AND ValueName = '{2}'";
-
-                    var queryStr = string.Format(
-                        queryStr_,
-                        currentUser.Value,
-                        Themes_Personalize.Replace(@"\", @"\\"),
-                        AppsUseLightTheme);
-
-                    isLightOrDarkThemeWatch = new ManagementEventWatcher(queryStr);
-                    isLightOrDarkThemeWatch.EventArrived += (_, _) =>
-                    {
-                        var value = IsLightOrDarkTheme;
-                        if (value.HasValue)
-                        {
-                            var app = IApplication.Instance;
-                            var theme_value = value.Value ? AppTheme.Light : AppTheme.Dark;
-                            MainThread2.BeginInvokeOnMainThread(() =>
-                            {
-                                IApplication.Instance.SetThemeNotChangeValue(theme_value);
-                            });
-                        }
-                    };
-                }
-                isLightOrDarkThemeWatch.Start();
-            }
-            else
-            {
-                if (isLightOrDarkThemeWatch == null)
-                {
+                if (watcher.Start() && Interlocked.CompareExchange(ref isLightOrDarkThemeWatch, watcher, null) == null)
                     return;
-                }
-                else
-                {
-                    isLightOrDarkThemeWatch.Stop();
-                }
+            }
+            catch
+            {
+                watcher.Dispose();
+                throw;
+            }
+            watcher.Dispose();
+        }
+        catch (Exception e) when (IsRegistryError(e))
+        {
+            // A restricted account can still use fixed themes.
+        }
+    }
+
+    sealed partial class ThemeWatcher(RegistryKey key) : IDisposable
+    {
+        const uint ChangeLastSet = 0x4, ThreadAgnostic = 0x10000000;
+        readonly AutoResetEvent signal = new(false);
+        readonly object gate = new();
+        RegisteredWaitHandle? wait;
+        bool? previous;
+
+        [LibraryImport("advapi32.dll")]
+        private static partial int RegNotifyChangeKeyValue(SafeRegistryHandle key, int subtree,
+            uint filter, SafeWaitHandle changed, int asynchronous);
+
+        bool Arm() => RegNotifyChangeKeyValue(key.Handle, 0, ChangeLastSet | ThreadAgnostic, signal.SafeWaitHandle, 1) == 0;
+
+        internal bool Start()
+        {
+            lock (gate)
+            {
+                if (!Arm()) return false;
+                previous = DecodeAppTheme(key.GetValue(AppsUseLightTheme));
+                wait = ThreadPool.RegisterWaitForSingleObject(signal, OnChange, null, Timeout.Infinite, false);
+                return true;
             }
         }
-        catch
+
+        void OnChange(object? state, bool timedOut)
         {
+            lock (gate)
+            {
+                if (wait == null) return;
+                try
+                {
+                    // Notifications are one-shot. Re-arm before reading so a second
+                    // change is not lost. Other values in Personalize also signal.
+                    if (Arm())
+                    {
+                        var light = DecodeAppTheme(key.GetValue(AppsUseLightTheme));
+                        if (previous == light) return;
+                        previous = light;
+                        if (light.HasValue) MainThread2.BeginInvokeOnMainThread(Apply);
+                        return;
+                    }
+                }
+                catch (Exception e) when (IsRegistryError(e))
+                {
+                }
+                Dispose();
+            }
+        }
+
+        void Apply()
+        {
+            bool? light;
+            lock (gate)
+            {
+                if (wait == null) return;
+                light = previous;
+            }
+            if (light.HasValue && IApplication.Instance is { Theme: AppTheme.FollowingSystem } app)
+                app.SetThemeNotChangeValue(IApplication.GetAppThemeByIsLightOrDarkTheme(light.Value));
+        }
+
+        public void Dispose()
+        {
+            lock (gate)
+            {
+                wait?.Unregister(null);
+                wait = null;
+                key.Dispose();
+                signal.Dispose();
+            }
         }
     }
 }

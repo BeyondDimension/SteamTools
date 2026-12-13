@@ -57,6 +57,7 @@
                                 Width="22"
                                 Margin="0,-4,0,-10"
                                 HorizontalAlignment="Right"
+                                IsActive="{Binding IsNATChecking}"
                                 IsVisible="{Binding IsNATChecking}" />
 
                             <DockPanel IsVisible="{Binding !IsNATChecking}">
@@ -86,6 +87,7 @@
                                 Width="22"
                                 Margin="0,-4,0,-10"
                                 HorizontalAlignment="Right"
+                                IsActive="{Binding IsNATChecking}"
                                 IsVisible="{Binding IsNATChecking}" />
                             <SelectableTextBlock
                                 Foreground="Gray"
@@ -106,6 +108,7 @@
                                 Width="22"
                                 Margin="0,-4,0,-10"
                                 HorizontalAlignment="Right"
+                                IsActive="{Binding IsNATChecking}"
                                 IsVisible="{Binding IsNATChecking}" />
                             <SelectableTextBlock
                                 Foreground="Gray"
@@ -122,6 +125,7 @@
                                 Width="22"
                                 Margin="0,-4,0,-10"
                                 HorizontalAlignment="Right"
+                                IsActive="{Binding IsNATChecking}"
                                 IsVisible="{Binding IsNATChecking}" />
 
                             <ui:FAFontIcon
@@ -277,6 +281,7 @@
                             <ui:FAProgressRing
                                 Width="22"
                                 Margin="0,-4,0,-10"
+                                IsActive="{Binding IsDNSChecking}"
                                 IsVisible="{Binding IsDNSChecking}" />
                             <SelectableTextBlock IsVisible="{Binding !IsDNSChecking}" Text="{Binding DNSTestDelay}" />
                         </Grid>
@@ -289,6 +294,7 @@
                             <ui:FAProgressRing
                                 Width="22"
                                 Margin="0,-4,0,-10"
+                                IsActive="{Binding IsDNSChecking}"
                                 IsVisible="{Binding IsDNSChecking}" />
                             <SelectableTextBlock IsVisible="{Binding !IsDNSChecking}" Text="{Binding DNSTestResult}" />
                         </Grid>
@@ -314,6 +320,7 @@
                             <ui:FAProgressRing
                                 Width="22"
                                 Margin="0,-4,0,-10"
+                                IsActive="{Binding IsIPv6Checking}"
                                 IsVisible="{Binding IsIPv6Checking}" />
                             <Grid IsVisible="{Binding !IsIPv6Checking}">
                                 <TextBlock
@@ -335,6 +342,7 @@
                             <ui:FAProgressRing
                                 Width="22"
                                 Margin="0,-4,0,-10"
+                                IsActive="{Binding IsIPv6Checking}"
                                 IsVisible="{Binding IsIPv6Checking}" />
                             <SelectableTextBlock
                                 Foreground="Gray"

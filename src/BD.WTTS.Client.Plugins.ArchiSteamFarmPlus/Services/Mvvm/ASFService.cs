@@ -329,21 +329,20 @@ public sealed class ASFService : ReactiveObject
                 .TryGetProperty("browser_download_url", out var downloadUrl))
             {
                 var tag_name = element.RootElement.GetProperty("tag_name").GetString();
-                var downloadSavingPath = Path.Combine(Plugin.Instance.AppDataDirectory, $"ASF-{tag_name}", assetName);
-                var downloadSavingDir = Path.GetDirectoryName(downloadSavingPath)!;
+                var downloadSavingDir = Path.Combine(Plugin.Instance.AppDataDirectory, $"ASF-{tag_name}");
                 Directory.CreateDirectory(downloadSavingDir);
 
-                var message = new HttpRequestMessage(HttpMethod.Get, downloadUrl.GetString());
-                var result = await httpClient.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                using var result = await httpClient.GetAsync(downloadUrl.GetString(), HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                result.EnsureSuccessStatusCode();
                 using var contentStream = await result.Content.ReadAsStreamAsync(cancellationToken);
 
                 byte batch = 0;
                 long readThisBatch = 0;
                 long batchIncreaseSize = result.Content.Headers.ContentLength.GetValueOrDefault() / 100;
-                await using (FileStream fileStream = new(downloadSavingPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, true))
+                await using (var fileStream = AsfReleaseVerifier.CreateTemporaryArchive(downloadSavingDir))
                 {
                     ArrayPool<byte> bytePool = ArrayPool<byte>.Shared;
-                    byte[] buffer = bytePool.Rent(4096);
+                    byte[] buffer = bytePool.Rent(64 * 1024);
 
                     try
                     {
@@ -373,9 +372,14 @@ public sealed class ASFService : ReactiveObject
                     {
                         bytePool.Return(buffer);
                     }
+                    cancellationToken.ThrowIfCancellationRequested();
+                    fileStream.Position = 0;
+                    using var archive = new ZipArchive(fileStream, ZipArchiveMode.Read, leaveOpen: true);
+                    if (assetName == AsfReleaseVerifier.ArchiveName && Version.TryParse(tag_name, out var version))
+                        await AsfReleaseVerifier.CacheHashAsync(Plugin.Instance.AppDataDirectory, version, archive, cancellationToken);
+                    archive.ExtractToDirectory(downloadSavingDir);
                 }
 
-                ZipFile.ExtractToDirectory(downloadSavingPath, downloadSavingDir);
                 ASFSettings.ArchiSteamFarmExePath.Value = Path.Combine(downloadSavingDir, "ArchiSteamFarm.exe");
                 progress?.Report(100);
                 Toast.Show(ToastIcon.Success, BD.WTTS.Client.Resources.Strings.L10nAsf_Text097);

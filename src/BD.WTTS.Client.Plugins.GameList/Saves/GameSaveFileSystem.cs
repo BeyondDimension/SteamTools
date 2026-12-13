@@ -1,9 +1,12 @@
+using System.Buffers;
 using System.IO.Enumeration;
 
 namespace BD.WTTS.GameList.Saves;
 
 internal static class GameSaveFileSystem
 {
+    static readonly SearchValues<char> invalidFileNameChars = SearchValues.Create(Path.GetInvalidFileNameChars());
+
     public static StringComparer PathComparer { get; } =
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
@@ -13,10 +16,9 @@ internal static class GameSaveFileSystem
             throw new IOException("Expected an absolute filesystem path.");
 
         var fullPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-        var root = Path.GetPathRoot(fullPath)!;
-        if (PathComparer.Equals(fullPath, root))
+        if (Path.GetPathRoot(fullPath.AsSpan()).Length == fullPath.Length)
             throw new IOException("A filesystem root cannot be used as a save directory.");
-        if (OperatingSystem.IsWindows() && !ValidSegments(path[Path.GetPathRoot(path)!.Length..], allowParents: false))
+        if (OperatingSystem.IsWindows() && !ValidSegments(path.AsSpan(Path.GetPathRoot(path.AsSpan()).Length), allowParents: false))
             throw new IOException("The filesystem path contains an invalid Windows path component.");
         return fullPath;
     }
@@ -28,7 +30,7 @@ internal static class GameSaveFileSystem
     public static bool IsWithin(string path, string root) =>
         path.Length > root.Length &&
         (path[root.Length] == Path.DirectorySeparatorChar || path[root.Length] == Path.AltDirectorySeparatorChar) &&
-        PathComparer.Equals(path[..root.Length], root);
+        path.StartsWith(root, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     public static bool IsAtOrWithin(string path, string root) => PathComparer.Equals(path, root) || IsWithin(path, root);
 
@@ -47,21 +49,22 @@ internal static class GameSaveFileSystem
         return path;
     }
 
-    static bool ValidSegments(string path, bool allowParents)
+    static bool ValidSegments(ReadOnlySpan<char> path, bool allowParents)
     {
         var depth = 0;
-        foreach (var segment in path.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries))
+        foreach (var range in path.SplitAny("/\\"))
         {
-            if (segment == "." && allowParents)
+            var segment = path[range];
+            if (segment.IsEmpty || (segment is "." && allowParents))
                 continue;
-            if (segment == ".." && allowParents)
+            if (segment is ".." && allowParents)
             {
                 if (--depth < 0)
                     return false;
                 continue;
             }
             if (segment is "." or ".." || segment.Contains(':') ||
-                segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                segment.ContainsAny(invalidFileNameChars) ||
                 (OperatingSystem.IsWindows() && IsAmbiguousWindowsName(segment)))
                 return false;
             depth++;
@@ -69,11 +72,17 @@ internal static class GameSaveFileSystem
         return true;
     }
 
-    static bool IsAmbiguousWindowsName(string segment)
+    static bool IsAmbiguousWindowsName(ReadOnlySpan<char> segment)
     {
         if (segment[^1] is '.' or ' ')
             return true;
-        var stem = segment.Split('.', 2)[0].TrimEnd().ToUpperInvariant();
+        var dot = segment.IndexOf('.');
+        var prefix = (dot < 0 ? segment : segment[..dot]).TrimEnd();
+        if (prefix.Length is < 3 or > 7)
+            return false;
+        Span<char> upper = stackalloc char[7];
+        var length = prefix.ToUpperInvariant(upper);
+        ReadOnlySpan<char> stem = upper[..length];
         return stem is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$" ||
             (stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) ||
                 stem.StartsWith("LPT", StringComparison.Ordinal)) && "123456789¹²³".Contains(stem[^1]));

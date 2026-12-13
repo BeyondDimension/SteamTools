@@ -11,8 +11,21 @@ partial class Startup // 自定义控制台命令参数
 {
 #if (WINDOWS || MACCATALYST || MACOS || LINUX) && !(IOS || ANDROID)
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    void ConfigureCommands(RootCommand rootCommand)
+    void ConfigureCommands(RootCommand rootCommand, string[] args)
     {
+        // Normal launches only need their own command. Keep the complete tree for help,
+        // completion, diagnostics and all other command lines.
+        if (args is [command_main])
+        {
+            rootCommand.Subcommands.Add(CreateMainCommand());
+            return;
+        }
+        if (args is ["c"] or ["c", "-silence"] or ["c", "-steamrun"])
+        {
+            rootCommand.Subcommands.Add(CreateCommonCommand());
+            return;
+        }
+
 #if DEBUG
         // -clt debug -args 730
         var debug_args = new Option<string>("-args")
@@ -40,15 +53,7 @@ partial class Startup // 自定义控制台命令参数
         rootCommand.Subcommands.Add(debug);
 #endif
 
-        var main = new Command(command_main)
-        {
-        };
-        main.SetAction(parseResult =>
-        {
-            var protocolUrl = pendingProtocolUrl;
-            RunUIApplication(sendMessage: string.IsNullOrWhiteSpace(protocolUrl) ? null : () => protocolUrl);
-        });
-        rootCommand.Subcommands.Add(main);
+        rootCommand.Subcommands.Add(CreateMainCommand());
 
         // -clt devtools
         // -clt devtools -disable_gpu
@@ -100,36 +105,7 @@ partial class Startup // 自定义控制台命令参数
         });
         rootCommand.Subcommands.Add(devtools);
 
-        // -clt c -silence
-        // -clt c -steamrun
-        var common_silence = new Option<bool>("-silence")
-        {
-            DefaultValueFactory = _ => false,
-            Description = Strings.L10nCore_CmdSilent,
-        };
-        var common_steamrun = new Option<bool>("-steamrun")
-        {
-            DefaultValueFactory = _ => false,
-            Description = Strings.L10nCore_CmdSteamRun,
-        };
-        var common = new Command("c", "common")
-        {
-            common_silence, common_steamrun,
-        };
-        common.SetAction(parseResult =>
-        {
-            var silence = parseResult.GetValue(common_silence);
-            var steamrun = parseResult.GetValue(common_steamrun);
-
-            IsMinimize = silence;
-            IsSteamRun = steamrun;
-
-            IsMainProcess = true;
-            IsConsoleLineToolProcess = false;
-
-            RunUIApplication();
-        });
-        rootCommand.Subcommands.Add(common);
+        rootCommand.Subcommands.Add(CreateCommonCommand());
 
         // -clt steam -account
         var steamuser_account = new Option<string>("-account")
@@ -666,6 +642,41 @@ partial class Startup // 自定义控制台命令参数
         steamService.StartSteamWithParameter();
     }
 
+    Command CreateMainCommand()
+    {
+        var command = new Command(command_main);
+        command.SetAction(_ =>
+        {
+            var url = pendingProtocolUrl;
+            RunUIApplication(sendMessage: string.IsNullOrWhiteSpace(url) ? null : () => url);
+        });
+        return command;
+    }
+
+    Command CreateCommonCommand()
+    {
+        var silence = new Option<bool>("-silence")
+        {
+            DefaultValueFactory = _ => false,
+            Description = Strings.L10nCore_CmdSilent,
+        };
+        var steamrun = new Option<bool>("-steamrun")
+        {
+            DefaultValueFactory = _ => false,
+            Description = Strings.L10nCore_CmdSteamRun,
+        };
+        var command = new Command("c", "common") { silence, steamrun };
+        command.SetAction(result =>
+        {
+            IsMinimize = result.GetValue(silence);
+            IsSteamRun = result.GetValue(steamrun);
+            IsMainProcess = true;
+            IsConsoleLineToolProcess = false;
+            RunUIApplication();
+        });
+        return command;
+    }
+
     /// <summary>Dispatches plain Steam idling before application services are initialized.</summary>
     public static bool TryRunHeadlessIdle(string[] args, out int exitCode)
     {
@@ -675,6 +686,14 @@ partial class Startup // 自定义控制台命令参数
         if (args.Length < 2 || !string.Equals(args[0], clt_, StringComparison.OrdinalIgnoreCase) ||
             args[1] != "app")
             return false;
+
+        // The game library emits this exact form for each idle process.
+        if (args is [_, _, "-silence", "-id", var value] &&
+            int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var appId) && appId > 0)
+        {
+            exitCode = HeadlessSteamIdleWorker.Run(appId);
+            return true;
+        }
 
         try
         {

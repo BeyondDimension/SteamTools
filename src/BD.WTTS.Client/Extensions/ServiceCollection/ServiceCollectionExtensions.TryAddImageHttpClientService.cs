@@ -11,7 +11,7 @@ public static partial class ServiceCollectionExtensions
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static IServiceCollection TryImageHttpClientService(this IServiceCollection services)
     {
-        services.TryAddSingleton<IImageHttpClientService, ImageHttpClientService>();
+        services.TryAddSingleton<IImageHttpClientService, BD.WTTS.Services.Implementation.CachedImageHttpClientService>();
         return services;
     }
 }

@@ -93,7 +93,7 @@ public sealed partial class GameSavesPageViewModel
                 ShowError(Strings.GameList_Saves_SnapshotInvalid, ex);
                 return;
             }
-            if (manifest != null && manifest.AppId != game.Entry.AppId)
+            if (manifest != null && manifest.AppId != game.AppId)
             {
                 ShowError(Strings.GameList_Saves_SnapshotWrongGame);
                 return;
@@ -137,8 +137,8 @@ public sealed partial class GameSavesPageViewModel
                 if (MatchesFilter(game))
                     InsertSorted(game);
                 scan?.RestoredApps.Add(entry.AppId);
-                UpdateSelection();
                 UpdateMetrics();
+                NotifySelection();
                 NotifyEmptyState();
             }
             catch (Exception ex)
@@ -149,7 +149,7 @@ public sealed partial class GameSavesPageViewModel
         });
 
     bool IsCurrent(GameSaveGameItemViewModel game) =>
-        games.TryGetValue(game.Entry.AppId, out var current) && current == game;
+        games.TryGetValue(game.AppId, out var current) && current == game;
 
     async Task RefreshBackupsAfterChangeAsync()
     {
@@ -167,8 +167,9 @@ public sealed partial class GameSavesPageViewModel
     {
         var byApp = snapshots.ToLookup(snapshot => snapshot.AppId);
         refreshedBackups = byApp;
+        emptyGames.Materialize(this, byApp);
         foreach (var game in games.Values)
-            game.SetBackups(byApp[game.Entry.AppId].ToArray());
+            game.SetBackups(byApp[game.AppId].ToArray());
 
         // Let the scanner publish the actual game before exposing its restore actions.
         if (scan == null)
@@ -195,7 +196,7 @@ public sealed partial class GameSavesPageViewModel
             if (MatchesFilter(row))
                 InsertSorted(row);
         }
-        SetDiscoveryCount(Math.Max(TotalDiscoveredGamesCount, games.Count));
+        SetDiscoveryCount(Math.Max(TotalDiscoveredGamesCount, KnownGameCount));
     }
 
     async Task RunMutationAsync(string failure, Func<Task> operation)
@@ -220,7 +221,9 @@ public sealed partial class GameSavesPageViewModel
         finally
         {
             SetMutating(false);
-            if (rescanAfterMutation)
+            if (releaseAfterMutation)
+                ReleaseInactiveRows(null);
+            else if (rescanAfterMutation)
             {
                 rescanAfterMutation = false;
                 _ = EnsureScannedAsync();
@@ -230,6 +233,7 @@ public sealed partial class GameSavesPageViewModel
 
     void SetMutating(bool value)
     {
+        beforeSearch = null;
         isMutating = value;
         this.RaisePropertyChanged(nameof(IsMutating));
         this.RaisePropertyChanged(nameof(CanMutate));

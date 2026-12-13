@@ -1,5 +1,6 @@
 #if (WINDOWS || MACCATALYST || MACOS || LINUX) && !(IOS || ANDROID)
 using BD.SteamClient.Helpers;
+using BD.SteamClient.Services.Implementation;
 using AppResources = BD.WTTS.Client.Resources.Strings;
 #endif
 
@@ -32,6 +33,7 @@ public sealed partial class SteamConnectService
     readonly ISteamworksWebApiService swWebService;
     readonly SemaphoreSlim steamClientGate = new(1, 1);
     readonly SemaphoreSlim gameListGate = new(1, 1);
+    readonly IDisposable steamAppUpdatesConnection;
     readonly object gameListSync = new();
     CancellationTokenSource? gameListCancellation;
     bool gameListRequested;
@@ -52,6 +54,11 @@ public sealed partial class SteamConnectService
         swWebService = webService;
         this.startIdleProcess = startIdleProcess ?? (static app => app.StartSteamAppProcess());
         SteamApps = new(t => t.AppId);
+        // Connect once while the cache is empty. Snapshot-based pages need future changes
+        // only. Connecting each page directly would replay the full inventory on the UI thread.
+        var updates = SteamApps.Connect().Publish();
+        SteamAppUpdates = updates;
+        steamAppUpdatesConnection = updates.Connect();
         DownloadApps = new(t => t.AppId);
         SteamUsers = new(t => t.SteamId64);
 
@@ -159,21 +166,25 @@ public sealed partial class SteamConnectService
             target.LastUpdated == source.LastUpdated)
             return false;
 
+        var wasInstalled = target.IsInstalled;
+        var folderChanged = target.InstalledDir != source.InstalledDir;
         target.InstalledDir = source.InstalledDir;
         target.State = source.State;
-        target.SizeOnDisk = source.SizeOnDisk;
-        target.LastOwner = source.LastOwner;
-        target.BytesToDownload = source.BytesToDownload;
-        target.BytesDownloaded = source.BytesDownloaded;
-        target.BytesToStage = source.BytesToStage;
-        target.BytesStaged = source.BytesStaged;
-        target.LastUpdated = source.LastUpdated;
+        SteamAppInventoryReader.CopyDownloadDetails(target, source);
+        // Refresh keeps an existing row in place. The derived properties have no setters
+        // and would otherwise remain stale on a card until the next scroll.
+        if (wasInstalled != target.IsInstalled)
+            SteamAppInventoryReader.NotifyDisplayChange(target, nameof(SteamApp.IsInstalled));
+        if (folderChanged)
+            SteamAppInventoryReader.NotifyDisplayChange(target, nameof(SteamApp.InstalledDrive));
         return true;
     }
 
     #region Steam 游戏列表
 
     public SourceCache<SteamApp, uint> SteamApps { get; }
+
+    internal IObservable<IChangeSet<SteamApp, uint>> SteamAppUpdates { get; }
 
     public SourceCache<SteamApp, uint> DownloadApps { get; }
 
@@ -517,9 +528,20 @@ public sealed partial class SteamConnectService
 
     public void InitializeDownloadGameList()
     {
-        var apps = stmService.GetDownloadingAppList();
+        var apps = stmService is SteamServiceImpl reader
+            ? SteamAppInventoryReader.ReadDownloads(reader)
+            : stmService.GetDownloadingAppList();
+        PublishDownloads(apps);
+    }
+
+    void PublishDownloads(List<SteamApp> apps)
+    {
         foreach (var app in apps)
-            app.IsWatchDownloading = WatchDownloadingSteamAppIds.Contains(app.AppId);
+        {
+            var watch = WatchDownloadingSteamAppIds.Contains(app.AppId);
+            if (app.IsWatchDownloading != watch)
+                app.IsWatchDownloading = watch;
+        }
 
         DownloadApps.Edit(updater =>
         {
@@ -579,9 +601,19 @@ public sealed partial class SteamConnectService
         {
             await gameListGate.WaitAsync(cancellation.Token).ConfigureAwait(false);
             acquired = true;
+#if WINDOWS
+            var replacingLargeInventory = SteamApps.Count >= InventoryMemoryBudget.LargeReplacement;
+#endif
             var refreshed = await LoadGameListAsync(cancellation).ConfigureAwait(false);
-            if (showToast && refreshed && !cancellation.IsCancellationRequested)
-                Toast.Show(ToastIcon.Success, AppResources.GameList_RefreshGamesListSucess);
+            if (refreshed && !cancellation.IsCancellationRequested)
+            {
+#if WINDOWS
+                if (replacingLargeInventory && SteamApps.Count >= InventoryMemoryBudget.LargeReplacement)
+                    LargeInventoryReplaced?.Invoke();
+#endif
+                if (showToast)
+                    Toast.Show(ToastIcon.Success, AppResources.GameList_RefreshGamesListSucess);
+            }
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -665,8 +697,15 @@ public sealed partial class SteamConnectService
             }
 
             var modifications = stmService.GetAppInfoEdits();
+            var localizedNames = new SteamAppLocalizedNames.Builder();
             // Steam can start before it has an account session. Use the local cache in that case.
             var hasLiveSession = steamId != 0;
+            // The desktop reader can test ownership from the app-info index before
+            // decoding translations, depots and save rules. Other providers and partial
+            // Steam sessions keep the batch API's own availability and fallback behavior.
+            var reader = stmService as SteamServiceImpl;
+            var filterBeforeRead = hasLiveSession && reader != null && SteamAppInventoryReader.CanFilterOwnership(swLocalService);
+            var owned = hasLiveSession && !filterBeforeRead ? new List<SteamApp>(128) : null;
             var replaceOldGames = true;
 
             long nextSessionCheck = 0;
@@ -682,12 +721,14 @@ public sealed partial class SteamConnectService
                     throw new OperationCanceledException();
             }
 
-            await stmService.ReadAppInfosInBatchesAsync(batch =>
+            void Publish(IReadOnlyList<SteamApp> batch)
             {
                 CheckSession();
-                var owned = hasLiveSession ? new List<SteamApp>(batch.Count) : null;
-                foreach (var app in hasLiveSession ? swLocalService.OwnsApps(batch) : batch)
+                // AddOrUpdate consumes the list synchronously, just like the reader's own batch.
+                owned?.Clear();
+                foreach (var app in owned != null ? swLocalService.OwnsApps(batch) : batch)
                 {
+                    localizedNames.Compact(app);
                     if (modifications.TryGetValue(app.AppId, out var edit))
                         app.ApplyAppInfoEdit(edit);
                     owned?.Add(app);
@@ -702,6 +743,9 @@ public sealed partial class SteamConnectService
                     if (games.Count == 0) return;
                     if (replaceOldGames)
                     {
+#if WINDOWS
+                        inventoryMemory.RecordReplacement(SteamApps.Count, GC.CollectionCount(GC.MaxGeneration));
+#endif
                         SteamApps.Edit(updater =>
                         {
                             updater.Clear();
@@ -714,7 +758,26 @@ public sealed partial class SteamConnectService
                         SteamApps.AddOrUpdate(games);
                     }
                 }
-            }, token).ConfigureAwait(false);
+            }
+
+            List<SteamApp>? downloads = null;
+            IReadOnlyList<SteamApp>? removed = null;
+            void CaptureDownloads(List<SteamApp> current, IReadOnlyList<SteamApp> missing)
+            {
+                downloads = current;
+                removed = missing;
+            }
+
+            // Fetch the old title candidates on the inventory worker. The parser still
+            // reads every allowed record and checks each title against its current text.
+            Func<IEnumerable<SteamApp>>? previousGames = SteamApps.Count == 0 ? null : () => SteamApps.Items;
+            if (filterBeforeRead)
+                await SteamAppInventoryReader.ReadOwnedAsync(reader!, swLocalService, () => CheckSession(), Publish, token,
+                    CaptureDownloads, previousGames).ConfigureAwait(false);
+            else if (!hasLiveSession && reader != null)
+                await SteamAppInventoryReader.ReadAsync(reader, Publish, token, CaptureDownloads, previousGames).ConfigureAwait(false);
+            else
+                await stmService.ReadAppInfosInBatchesAsync(Publish, token).ConfigureAwait(false);
 
             CheckSession(force: true);
             lock (gameListSync)
@@ -724,7 +787,29 @@ public sealed partial class SteamConnectService
                 // An empty disk-cache read does not establish that the game library is empty.
                 // Only a live Steam session can replace the current list with zero owned games.
                 if (replaceOldGames && hasLiveSession) SteamApps.Clear();
-                InitializeDownloadGameList();
+                if (removed is { Count: > 0 })
+                {
+                    // Discard only the initially published manifest details. Live
+                    // installation state and paths were queried separately from Steam.
+                    SteamApps.Edit(updater =>
+                    {
+                        foreach (var row in removed)
+                        {
+                            var current = updater.Lookup(row.AppId);
+                            if (!current.HasValue || !ReferenceEquals(current.Value, row)) continue;
+                            var cleared = new SteamApp(row.AppId)
+                            {
+                                State = hasLiveSession ? row.State : 0,
+                                InstalledDir = hasLiveSession ? row.InstalledDir : null,
+                            };
+                            if (CopyDownloadState(row, cleared)) updater.Refresh(row);
+                        }
+                    });
+                }
+                if (downloads != null)
+                    PublishDownloads(downloads);
+                else
+                    InitializeDownloadGameList();
                 return !replaceOldGames || hasLiveSession;
             }
         }
@@ -907,6 +992,7 @@ public sealed partial class SteamConnectService
         if (disposing)
         {
             lock (gameListSync) gameListCancellation?.Cancel();
+            steamAppUpdatesConnection.Dispose();
             lock (idleProcessGate)
             {
                 foreach (var app in RuningSteamApps.Values)

@@ -140,10 +140,9 @@ public interface ISettings<TSettings> : ISettings where TSettings : class, ISett
 
     sealed class OptionsMonitor : IOptionsMonitor<TSettings>, IOptions<TSettings>
     {
-        TSettings settings;
-        readonly string settingsFileName;
+        volatile TSettings settings;
         readonly string settingsFilePath;
-        readonly PhysicalFileProvider fileProvider;
+        readonly IObservable<TSettings> changes;
 
         public OptionsMonitor(string settingsFilePath, TSettings? settings = default)
         {
@@ -151,8 +150,13 @@ public interface ISettings<TSettings> : ISettings where TSettings : class, ISett
             var settingsDirPath = Path.GetDirectoryName(settingsFilePath);
             settingsDirPath.ThrowIsNull();
             this.settings = settings ?? ISettings.Deserialize<TSettings>(settingsFilePath) ?? new();
-            fileProvider = new(settingsDirPath);
-            settingsFileName = Path.GetFileName(settingsFilePath);
+            var fileName = Path.GetFileName(settingsFilePath);
+            // Each settings property subscribes separately. Read one snapshot per file notification.
+            changes = Observable.Using(
+                () => new PhysicalFileProvider(settingsDirPath),
+                provider => Observable.Create<TSettings>(observer => ChangeToken.OnChange(
+                    () => provider.Watch(fileName), () => Reload(observer))))
+                .Publish().RefCount();
         }
 
         TSettings IOptionsMonitor<TSettings>.CurrentValue => settings;
@@ -174,8 +178,7 @@ public interface ISettings<TSettings> : ISettings where TSettings : class, ISett
             }
         }
 
-        IDisposable? IOptionsMonitor<TSettings>.OnChange(Action<TSettings, string?> listener)
-            => ChangeToken.OnChange(() => fileProvider.Watch(settingsFileName), () =>
+        void Reload(IObserver<TSettings> observer)
         {
             lock (SettingsPropertyBase.GetSynchronizationRoot<TSettings>())
             {
@@ -189,10 +192,17 @@ public interface ISettings<TSettings> : ISettings where TSettings : class, ISett
                         return;
 
                     settings = settings_;
-                    listener.Invoke(settings, TSettings.Name);
+                    observer.OnNext(settings_);
                 }
             }
-        });
+        }
+
+        IDisposable IOptionsMonitor<TSettings>.OnChange(Action<TSettings, string?> listener)
+            => changes.Subscribe(value =>
+            {
+                try { listener(value, TSettings.Name); }
+                catch (Exception ex) { Log.Error(TSettings.Name, ex, "Settings change listener failed."); }
+            });
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

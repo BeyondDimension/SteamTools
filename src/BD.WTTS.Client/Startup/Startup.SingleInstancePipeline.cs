@@ -12,7 +12,7 @@ partial class Startup // 本应用程序单例管道
     bool InitSingleInstancePipeline(Func<string>? sendMessage = null)
     {
         var isInitSingleInstancePipelineReset = false;
-    initSingleInstancePipeline: singleInstancePipeline = new();
+    initSingleInstancePipeline: singleInstancePipeline = new(OnMessageReceived);
         if (!singleInstancePipeline.IsFirstSelfApp)
         {
             if (SingleInstancePipeline.SendMessage(sendMessage?.Invoke() ?? (IsMainProcess ? key_show : "")))
@@ -42,28 +42,18 @@ partial class Startup // 本应用程序单例管道
     /// </summary>
     sealed class SingleInstancePipeline : IDisposable
     {
-        bool disposedValue;
-
         /// <summary>
         /// 是否是第一个启动的本应用程序
         /// </summary>
         public bool IsFirstSelfApp { get; }
 
-        /// <summary>
-        /// 在接收新启动的实例的消息时发生
-        /// </summary>
-        public event Action<string>? MessageReceived;
-
-        public SingleInstancePipeline()
+        public SingleInstancePipeline(Action<string> messageReceived)
         {
             IsFirstSelfApp = GetIsFirstSelfApp();
             if (IsFirstSelfApp)
             {
-                Task.Factory.StartNew(() =>
-                {
-                    Thread.CurrentThread.IsBackground = true;
-                    RunSingleInstancePipeServer();
-                });
+                cts = new CancellationTokenSource();
+                _ = RunSingleInstancePipeServerAsync(messageReceived, cts.Token);
             }
         }
 
@@ -147,10 +137,8 @@ partial class Startup // 本应用程序单例管道
 
         CancellationTokenSource? cts;
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        void RunSingleInstancePipeServer()
+        static async Task RunSingleInstancePipeServerAsync(Action<string> messageReceived, CancellationToken cancellationToken)
         {
-            cts = new CancellationTokenSource();
             var name = GetPipeName();
 
             NamedPipeServerStream GetNamedPipeServerStream()
@@ -158,7 +146,7 @@ partial class Startup // 本应用程序单例管道
                 const PipeDirection direction = PipeDirection.In;
                 const int maxNumberOfServerInstances = 5;
                 const PipeTransmissionMode transmissionMode = PipeTransmissionMode.Byte;
-                const PipeOptions options = PipeOptions.None;
+                const PipeOptions options = PipeOptions.Asynchronous;
                 const int inBufferSize = 0;
                 const int outBufferSize = 0;
 #if WINDOWS
@@ -178,35 +166,31 @@ partial class Startup // 本应用程序单例管道
                 return new NamedPipeServerStream(name, direction, maxNumberOfServerInstances, transmissionMode, options);
             }
 
-            while (true)
+            while (!cancellationToken.IsCancellationRequested)
             {
-                using var pipeServer = GetNamedPipeServerStream();
                 try
                 {
-                    pipeServer.WaitForConnection();
+                    using var pipeServer = GetNamedPipeServerStream();
+                    await pipeServer.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
                     using var sr = new StreamReader(pipeServer);
-                    //int i = 0;
                     try
                     {
-                        var line = sr.ReadLine();
-                        //Console.WriteLine($"({i++})RunPipeServer line: {line ?? "null"}, name: {name}");
-                        if (line != null)
-                        {
-                            MessageReceived?.Invoke(line);
-                        }
+                        var line = await sr.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                        if (line != null && !cancellationToken.IsCancellationRequested)
+                            messageReceived(line);
                     }
                     catch (IOException)
                     {
+                        // The sender disconnected before completing the request.
                     }
-                    pipeServer.Close();
-                    cts.Token.ThrowIfCancellationRequested();
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
+                    return;
                 }
                 catch (Exception ex)
                 {
-                    GlobalExceptionHandler.Handler(ex, nameof(RunSingleInstancePipeServer));
+                    GlobalExceptionHandler.Handler(ex, nameof(RunSingleInstancePipeServerAsync));
                     return;
                 }
             }
@@ -237,28 +221,10 @@ partial class Startup // 本应用程序单例管道
 
         #endregion
 
-        void Dispose(bool disposing)
-        {
-            if (!disposedValue)
-            {
-                if (disposing)
-                {
-                    // 释放托管状态(托管对象)
-                    cts?.Cancel();
-                    MessageReceived = null;
-                }
-
-                // 释放未托管的资源(未托管的对象)并替代终结器
-                // 将大型字段设置为 null
-                disposedValue = true;
-            }
-        }
-
         public void Dispose()
         {
-            // 不要更改此代码。请将清理代码放入“Dispose(bool disposing)”方法中
-            Dispose(disposing: true);
-            GC.SuppressFinalize(this);
+            using var source = Interlocked.Exchange(ref cts, null);
+            source?.Cancel();
         }
     }
 }

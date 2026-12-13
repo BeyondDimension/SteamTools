@@ -10,24 +10,7 @@ public sealed partial class GameAccountPageViewModel
 {
     public GameAccountPageViewModel()
     {
-        GamePlatforms = new ObservableCollection<PlatformAccount>
-        {
-            new PlatformAccount(ThirdpartyPlatform.Steam)
-            {
-                FullName = "Steam",
-                Icon = "Steam",
-            },
-        };
-
-        SteamSettings.SteamProgramPath.Subscribe(_ =>
-        {
-            var steam = GamePlatforms?.FirstOrDefault(x => x.Platform == ThirdpartyPlatform.Steam);
-            if (steam == null) return;
-            steam.RaisePropertyChanged(nameof(steam.ExePath));
-            steam.RaisePropertyChanged(nameof(steam.ExeName));
-            steam.RaisePropertyChanged(nameof(steam.FolderPath));
-            steam.LoadUsers();
-        }, notifyOnInitialValue: false).AddTo(this);
+        GamePlatforms = [Ioc.Get<SteamAccountPlatform>().Platform];
         AddPlatformCommand = ReactiveCommand.Create<PlatformAccount>(AddPlatform);
         var loginNewCommand = ReactiveCommand.CreateFromTask(LoginNewUserAsync);
         loginNewCommand.ThrownExceptions.Subscribe(ex => ex.LogAndShowT(nameof(GameAccountPageViewModel)));
@@ -48,7 +31,7 @@ public sealed partial class GameAccountPageViewModel
             }
         });
 
-        LoadPlatforms();
+        LoadSupportedPlatforms();
 
         this.ObserveValue(nameof(SelectedPlatform), static x => x.SelectedPlatform)
             .Subscribe(_ =>
@@ -118,7 +101,11 @@ public sealed partial class GameAccountPageViewModel
     public void LoadPlatforms()
     {
         GamePlatforms?[0].LoadUsers();
+        LoadSupportedPlatforms();
+    }
 
+    void LoadSupportedPlatforms()
+    {
         if (!OperatingSystem2.IsWindows())
         {
             AddGamePlatforms = [];

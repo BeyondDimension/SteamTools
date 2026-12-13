@@ -30,6 +30,26 @@ Windows ARM64 的 JIT 包通过 Windows 11 的 x64 仿真运行主程序和 .NET
 
 安装 MSIX 包需要使用与现有 Publisher 匹配且受目标设备信任的证书。 [MSIX 签名](https://learn.microsoft.com/windows/msix/package/signing-package-overview)
 
+### Windows x64 离线包的体积和内存
+
+直接构建 Native AOT 目录时，可以在下面两种配置中选择。两者都包含主程序、加速进程、内置插件和原生依赖，可以离线安装。访问 Steam 或其他在线服务仍需要网络。
+
+```powershell
+# 优先减小解压后的文件大小，输出到 build/publish/native/win-x64
+./build/publish-native.ps1 -RuntimeIdentifier win-x64
+
+# 将初始化数据预先写入主程序，降低运行时私有内存，输出到 build/publish/native-precomputed/win-x64
+./build/publish-native.ps1 -RuntimeIdentifier win-x64 -PrecomputeRuntimeData
+```
+
+预计算会增大主程序文件。比较两种构建时，请分别记录 7z 下载大小、解压后文件总大小和安装后占用空间。上面的命令生成可运行的目录，`pub run` 仍使用默认配置。
+
+带有数万款游戏的库存需要另测载入、搜索、滚动和刷新。数据集、内存口径和回归测试命令见[大型游戏库的内存与性能验证](game-library-performance.md)。
+
+通过 `pub nsis` 生成的 Windows x64 Native AOT 安装包在解压后尝试对本次发布的 EXE 和原生 DLL 使用 NTFS LZX 压缩。安装目录中的用户设置、缓存和日志不参与压缩。存储卷不支持时仍可按普通文件使用。手动解压 7z 不会触发安装器的压缩步骤。
+
+在隔离的 Windows 会话中，可用一次性发布目录运行 `src/BD.WTTS.UnitTest/scripts/Verify-SingleInstanceShutdown.ps1 -PackageDirectory <目录>`，检查常规启动后关闭主进程和加速进程。附加 `-DuringStartup` 可测试主窗口出现前收到关闭命令的情况。脚本检测到已有主程序时会退出。
+
 ## Linux
 
 JIT 包会复制目标架构的 .NET 和 ASP.NET Core 共享运行时。Ubuntu 上可用以下命令安装 Native AOT 的编译依赖。

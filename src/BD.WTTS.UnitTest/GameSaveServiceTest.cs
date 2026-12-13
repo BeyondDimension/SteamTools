@@ -45,6 +45,249 @@ public sealed class GameSaveServiceTest
     public void TearDown() => temp.Delete(recursive: true);
 
     [Test]
+    public async Task ThousandsOfAbsentSavesDoNotAllocateFullPathsEagerly()
+    {
+        var apps = Enumerable.Range(1000, 4096).Select(i => new SteamApp((uint)i) { Name = $"Game {i}" }).ToArray();
+        var probe = new ScanAllocationProbe();
+        var entries = await scanner.ScanAsync(apps, probe, ct);
+        Assert.That(entries.All(e => !e.HasScreenshots && e.TotalOccupiedBytes == 0), Is.True);
+        Assert.That(probe.Bytes, Is.GreaterThan(0).And.LessThan(512L * apps.Length));
+
+        var example = entries[^1];
+        var expected = await scanner.RescanGameAsync(apps[^1], ct: ct);
+        Assert.That(example.Locations, Is.EqualTo(expected.Locations));
+        Assert.That(example.Screenshots, Is.EqualTo(expected.Screenshots));
+        var changed = example with { Locations = [], Screenshots = null };
+        Assert.That(changed.Locations, Is.Empty);
+        Assert.That(changed.Screenshots, Is.Null);
+        Assert.That(example.Screenshots!.Status, Is.EqualTo(GameSaveLocationStatus.NotFound));
+    }
+
+    [Test]
+    public async Task MissingCloudRulesRetainTheirOwnScanDataAndPreserveFallbacks()
+    {
+        var games = Enumerable.Range(1001, 256).Select(id => new SteamApp((uint)id)
+        {
+            Name = $"Offline {id}",
+            SaveFiles =
+            [
+                new((uint)id, "WinAppDataLocal", $"Game{id}/{{SteamID}}/Saves", "*.save"),
+                new((uint)id, "WinMyDocuments", $"Studio{id}/Profiles", "*.dat") { Recursive = true },
+                new((uint)id, "WinAppDataLocal", $"Game{id}/{{SteamID}}/Saves", "*.opt"),
+            ],
+        }).ToArray();
+        games[1].SaveFiles!.Add(new(games[1].AppId, "WinAppDataLocal", "../outside", "*"));
+        games[2].SaveFiles!.Add(new(games[2].AppId, "WinMyDocuments", "Studio1003/Profiles", "*.dat"));
+        games[3].SaveFiles!.Add(new(games[3].AppId, "SteamUserData", "1004/remote", "*"));
+        games[4].SaveFiles!.Add(new(games[4].AppId, "WinAppDataLocal", "Game1005/{SteamID}/Saves", "*.save") { Recursive = true });
+        Directory.CreateDirectory(InTemp("documents", "Studio1006", "Profiles"));
+        File.WriteAllText(InTemp("documents", "Studio1006", "Profiles", "slot.dat"), "nonempty");
+        var entries = await scanner.ScanAsync(games, ct: ct);
+        foreach (var index in new[] { 0, 1, 2, 3, 4, 5, 255 })
+        {
+            var expected = await scanner.RescanGameAsync(games[index], ct: ct);
+            Assert.That(entries[index].Locations.Select(Fields), Is.EqualTo(expected.Locations.Select(Fields)));
+            Assert.That(entries[index].Screenshots, Is.EqualTo(expected.Screenshots));
+        }
+        Assert.That(entries[5].HasLocalSaves, Is.True);
+        Assert.That(entries[1].Locations.Any(x => x.Status == GameSaveLocationStatus.Unresolved), Is.True);
+        Assert.That(entries[0].HasMissingPaths, Is.True);
+        Assert.That(entries[^1].HasMissingPaths, Is.True);
+        var oldLocations = entries[0].Locations;
+        games[0].SaveFiles![0].Path = "Edited";
+        games[0].SaveFiles!.Clear();
+        Assert.That(entries[0].Locations, Is.EqualTo(oldLocations));
+        Assert.That((entries[0] with { Locations = [] }).Locations, Is.Empty);
+
+        static object Fields(GameSaveLocationInfo item) => new
+        {
+            item.Id, item.AppId, item.Kind, item.RootName, item.RawPath, item.Pattern, item.Recursive, item.ResolvedDirectory,
+            item.Status, item.ErrorMessage, item.TotalBytes, item.FileCount,
+        };
+    }
+
+    [Test]
+    public async Task PhasedScanChecksTheEntireNameOrderIncludingLateIdTies()
+    {
+        var apps = Enumerable.Range(1000, 4096).Select(id => new SteamApp((uint)id) { Name = $"Game {id}" }).ToArray();
+        apps[^2].Name = "Zulu";
+        apps[^1].Name = "zulu";
+        foreach (var switchLastPair in new[] { false, true })
+        {
+            if (switchLastPair)
+                (apps[^1], apps[^2]) = (apps[^2], apps[^1]);
+            var scanned = new GameSaveScanner(environment, apps);
+            var ids = new List<uint>();
+            await scanned.ScanPhasedAsync(null, entries => Assert.That(entries, Is.Empty), batch =>
+                ids.AddRange(batch.Select(row => row.AppId)));
+            Assert.That(ids, Is.EqualTo(Enumerable.Range(1000, apps.Length).Select(i => (uint)i)));
+        }
+    }
+
+    [Test]
+    public async Task LargePhasedScanSortsMissingGamesOnceAndReportsEachGame()
+    {
+        const int count = 8192;
+        var apps = Enumerable.Range(1000, count).Reverse().Select(id =>
+            new SteamApp((uint)id) { Name = id % 2 == 0 ? "Same" : "same" }).ToArray();
+        var phased = new GameSaveScanner(environment, apps);
+        var ids = new uint[count];
+        var next = 0;
+        var probe = new BackgroundAllocationProbe();
+        await phased.ScanPhasedAsync(null, entries => Assert.That(entries, Is.Empty), batch =>
+        {
+            foreach (var entry in batch)
+                ids[next++] = entry.AppId;
+        }, probe);
+        Assert.That(next, Is.EqualTo(count));
+        Assert.That(ids, Is.EqualTo(apps.Reverse().Select(app => app.AppId)));
+        Assert.That(probe.UninstalledReports, Is.EqualTo(count + 1));
+        Assert.That(probe.Bytes, Is.GreaterThan(0).And.LessThan(count * 260L));
+    }
+
+    sealed class BackgroundAllocationProbe : IProgress<GameSavePhasedScanProgress>
+    {
+        long start;
+        internal int UninstalledReports { get; private set; }
+        internal long Bytes { get; private set; }
+
+        public void Report(GameSavePhasedScanProgress value)
+        {
+            if (value.Phase == GameSaveScanPhase.Installed)
+                start = GC.GetAllocatedBytesForCurrentThread();
+            else if (value.Phase == GameSaveScanPhase.Uninstalled)
+                UninstalledReports++;
+            else
+                Bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+        }
+    }
+
+    sealed class ScanAllocationProbe : IProgress<GameSaveScanProgress>
+    {
+        long start;
+        internal long Bytes { get; private set; }
+
+        public void Report(GameSaveScanProgress value)
+        {
+            if (value.ProcessedGames == 0)
+                start = GC.GetAllocatedBytesForCurrentThread();
+            else if (value.ProcessedGames == value.TotalGames)
+                Bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+        }
+    }
+
+    [Test]
+    public async Task ScanningAbsentCloudRulesAvoidsPerDirectoryPathTreesAndKeepsErrors()
+    {
+        const int count = 2048;
+        var apps = Enumerable.Range(10000, count).Select(id => new SteamApp((uint)id)
+        {
+            Name = $"Game {id}",
+            SaveFiles = [new((uint)id, "WinAppDataLocal", $"Game{id}/Saves", "*.sav")],
+        }).ToArray();
+        Write(InTemp("local", "Game10001", "Saves", "one.sav"), [1, 2, 3]);
+        Write(InTemp("local", "Game10002"), [2]);
+        Write(InTemp("local", "Game10003", "Saves"), [3]);
+        apps[4].SaveFiles![0].Path = "../outside";
+        apps[5].SaveFiles![0].Path = "temp/../Game10001/Saves";
+        var probe = new ScanAllocationProbe();
+        var entries = await scanner.ScanAsync(apps, probe, ct);
+        Assert.That(entries[0].Locations.Last().Status, Is.EqualTo(GameSaveLocationStatus.NotFound));
+        Assert.That(entries[1].TotalBytes, Is.EqualTo(3));
+        Assert.That(entries[2].Locations.Last().Status, Is.EqualTo(GameSaveLocationStatus.AccessDenied));
+        Assert.That(entries[3].Locations.Last().Status, Is.EqualTo(GameSaveLocationStatus.AccessDenied));
+        Assert.That(entries[4].Locations.Last().Status, Is.EqualTo(GameSaveLocationStatus.Unresolved));
+        Assert.That(entries[5].TotalBytes, Is.EqualTo(3));
+        var example = await scanner.RescanGameAsync(apps[^1], ct: ct);
+        Assert.That(entries[^1].Locations, Is.EqualTo(example.Locations));
+        Assert.That(entries[^1].Screenshots, Is.EqualTo(example.Screenshots));
+        if (OperatingSystem.IsWindows())
+            Assert.That(probe.Bytes, Is.GreaterThan(0).And.LessThan(850L * count));
+        var expected = example.Locations;
+        apps[^1].SaveFiles![0].Path = "replacement";
+        apps[^1].SaveFiles![0].Pattern = "*.changed";
+        apps[^1].SaveFiles![0].Recursive = true;
+        Assert.That(entries[^1].Locations, Is.EqualTo(expected), "Keep the original rule snapshot.");
+        Assert.That((entries[^1] with { Locations = [] }).Locations, Is.Empty);
+        Write(InTemp("local", "Game10000", "Saves", "new.sav"), [7]);
+        Assert.That((await scanner.ScanAsync(apps, ct: ct))[0].TotalBytes, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task BulkCloudRulesRespectSubstitutionsDuplicateRemotePathsAndDirectoryLinks()
+    {
+        var apps = Enumerable.Range(5000, 256).Select(i => new SteamApp((uint)i)
+        {
+            Name = $"Game {i}",
+            SaveFiles = [new((uint)i, "WinAppDataLocal", "publisher/{Steam3AccountID}/data", "{SteamID}_*.sav")
+            { Recursive = true }],
+        }).ToArray();
+        apps[1].SaveFiles = [new(5001, "SteamUserData", "5001/remote", "*")];
+        apps[2].SaveFiles = [new(5002, "SteamUserData", "5002/remote", "*.dat")];
+        apps[3].SaveFiles![0].Path = "folder/../other";
+        apps[4].SaveFiles![0].Path = "outside/saves";
+        var outside = Directory.CreateDirectory(InTemp("external")).FullName;
+        Directory.CreateDirectory(InTemp("local"));
+        var link = InTemp("local", "outside");
+        CreateDirectoryLink(link, outside);
+        try
+        {
+            var entries = await scanner.ScanAsync(apps, ct: ct);
+            for (var i = 0; i < 5; i++)
+            {
+                var single = await scanner.RescanGameAsync(apps[i], ct: ct);
+                Assert.That(entries[i].Locations, Is.EqualTo(single.Locations));
+                Assert.That(entries[i].Screenshots, Is.EqualTo(single.Screenshots));
+            }
+            Assert.That(entries[1].Locations.Count, Is.EqualTo(1));
+            Assert.That(entries[2].Locations.Count, Is.EqualTo(2));
+            Assert.That(entries[4].Locations.Last().Status, Is.EqualTo(GameSaveLocationStatus.AccessDenied));
+        }
+        finally
+        {
+            Directory.Delete(link);
+        }
+    }
+
+    [Test]
+    public void WindowsCloudPathsStillRejectAmbiguousDeviceNamesAndInvalidComponents()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+        var resolver = new GameSavePathResolver(environment);
+        foreach (var path in new[] { "prN.ini", "NUL", "folder/con .txt", "CoNout$", "aux", "x/Com¹.sav", "LPT9",
+            "COM3", "folder.\\ok", "bad /slot", "foo:stream", "folder|bad", "folder\0bad", "folder\\..\\..\\slot" })
+        {
+            Assert.That(resolver.ResolveRule(game, Rule("WinAppDataLocal", path)).Status,
+                Is.EqualTo(GameSaveLocationStatus.Unresolved), path);
+        }
+        var valid = resolver.ResolveRule(game, Rule("WinAppDataLocal", "one//./two/../Com10/Saves/"));
+        Assert.That(valid.ResolvedDirectory, Is.EqualTo(InTemp("local", "one", "Com10", "Saves")));
+    }
+
+    [Test]
+    public async Task BulkScanPreservesMissingPathsAndRejectsFilesInPlaceOfAppFolders()
+    {
+        var apps = Enumerable.Range(1000, 512).Select(i => new SteamApp((uint)i)).ToArray();
+        var account = InTemp("steam", "userdata", "2468");
+        Write(Path.Combine(account, "1000", "remote", "one.sav"), [1, 2, 3]);
+        Write(Path.Combine(account, "760", "remote", "1001", "screenshots", "screen.jpg"), [1]);
+        Write(Path.Combine(account, "1002"), [3]);
+        Write(Path.Combine(account, "760", "remote", "1003"), [4]);
+        var first = await scanner.ScanAsync(apps, ct: ct);
+        Assert.That(first[0].TotalBytes, Is.EqualTo(3));
+        Assert.That(first[1].ScreenshotCount, Is.EqualTo(1));
+        Assert.That(first[2].Locations.Single().Status, Is.EqualTo(GameSaveLocationStatus.AccessDenied));
+        Assert.That(first[3].Screenshots!.Status, Is.EqualTo(GameSaveLocationStatus.AccessDenied));
+        var missing = await scanner.RescanGameAsync(apps[4], ct: ct);
+        Assert.That(first[4].Locations.Single(), Is.EqualTo(missing.Locations.Single()));
+        Assert.That(first[4].Screenshots, Is.EqualTo(missing.Screenshots));
+        Write(Path.Combine(account, "1004", "remote", "later.sav"), [1, 2]);
+        var next = await scanner.ScanAsync(apps, ct: ct);
+        Assert.That(next[4].TotalBytes, Is.EqualTo(2));
+    }
+
+    [Test]
     public void UsesAccountNameWhenPersonaNameIsEmpty()
     {
         var user = new SteamUser { SteamId64 = steamId, PersonaName = "", AccountName = "remembered-login" };
