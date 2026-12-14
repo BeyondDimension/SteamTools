@@ -1835,6 +1835,15 @@ namespace BD.WTTS.Client.Resources {
         }
         
         /// <summary>
+        ///     Looks up a localized string similar to 加速端口 {0} 已被其他程序占用，已自动改为仅监听 127.0.0.1，加速仅对本机生效.
+        /// </summary>
+        public static string CommunityFix_ProxyFallbackToLoopback_ {
+            get {
+                return ResourceManager.GetString("CommunityFix_ProxyFallbackToLoopback_", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///     Looks up a localized string similar to 加速日志.
         /// </summary>
         public static string CommunityFix_ProxyLog {
