@@ -20,7 +20,6 @@ public class SettingsProperty<TValue, [DynamicallyAccessedMembers(DynamicallyAcc
 
     public SettingsProperty(TValue? @default = default, bool autoSave = true, [CallerMemberName] string? propertyName = null)
     {
-        var settingsType = typeof(TSettings);
         PropertyName = propertyName.ThrowIsNull();
         AutoSave = autoSave;
         Default = @default;
@@ -34,17 +33,11 @@ public class SettingsProperty<TValue, [DynamicallyAccessedMembers(DynamicallyAcc
         }
 #endif
         this.value = getter(monitor.CurrentValue);
-        SetProperties(settingsType, propertyName);
         disposable = monitor.OnChange(OnChange);
     }
 
     void OnChange(TSettings settings)
-    {
-        if (!CanOnChange(settings, PropertyName))
-            return;
-
-        SetValue(getter(settings), false);
-    }
+        => SetValue(getter(settings), false);
 
     public override string PropertyName { get; }
 

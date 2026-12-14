@@ -197,50 +197,14 @@ public sealed partial class UserService : ReactiveObject
         await RefreshUserAsync(user, refreshCurrentUser);
     }
 
-    public async Task RefreshShopTokenAsync(bool refreshToken = true)
-    {
-        var currentUser = await userManager.GetCurrentUserAsync();
-
-        if (refreshToken && currentUser != null)
-        {
-            var token = await csc.Shop.GetShopUserTokenAsync();
-            if (token.IsSuccess)
-            {
-                currentUser.ShopAuthToken = token.Content;
-                await userManager.SetCurrentUserAsync(currentUser);
-            }
-        }
-    }
-
-    public async void RefreshShopToken(bool refreshToken = true)
-    {
-        await RefreshShopTokenAsync(refreshToken);
-    }
-
     /// <summary>
     /// 带登录状态跳转 Url
     /// </summary>
     /// <param name="url">跳转地址</param>
     /// <returns></returns>
-    public async Task OpenAuthUrl(string url)
-    {
-
-        await OpenAuthUrl(url, url.StartsWith(Constants.Urls.WattGame, StringComparison.OrdinalIgnoreCase) ? FastLoginWebChannel.WattGame : FastLoginWebChannel.OfficialWebsite);
-        //if (url.StartsWith(Constants.Urls.WattGame, StringComparison.OrdinalIgnoreCase))
-        //{
-        //    return;
-        //}
-
-        //var token = await userManager.GetAuthTokenAsync();
-        //if (token == null)
-        //{
-        //    Browser2.Open(url.ToString());
-        //}
-        //else
-        //{
-        //    Browser2.Open(string.Format(Constants.Urls.OfficialWebsite_Fast_Login_, token.AccessToken, HttpUtility.UrlEncode(token.ExpiresIn.ToString("R")), HttpUtility.UrlEncode(url)));
-        //}
-    }
+    public Task OpenAuthUrl(string url)
+        => OpenAuthUrl(url, url.StartsWith(Constants.Urls.WattGame, StringComparison.OrdinalIgnoreCase)
+            ? FastLoginWebChannel.WattGame : FastLoginWebChannel.OfficialWebsite);
 
     public async Task RefreshUserAvatarAsync()
     {
@@ -311,11 +275,6 @@ public sealed partial class UserService : ReactiveObject
         AvatarPath = null;
     }
 
-    //public async Task LoginShop()
-    //{
-    //    var temp = await csc.Shop.GetShopUserTokenAsync();
-    //}
-
     public ICommand OpenAuthWattGameCommand { get; }
 
     public ICommand OpenAuthOfficialCommand { get; }
@@ -327,28 +286,17 @@ public sealed partial class UserService : ReactiveObject
     /// <param name="channel">Web 跳转渠道</param>
     public async Task OpenAuthUrl(string url, FastLoginWebChannel channel = FastLoginWebChannel.OfficialWebsite)
     {
-        switch (channel)
+        // Never forward a saved shop token to a retired site.
+        if (channel == FastLoginWebChannel.OfficialWebsite)
         {
-
-            case FastLoginWebChannel.OfficialWebsite:
-                var token = await userManager.GetAuthTokenAsync();
-                if (token != null)
-                {
-                    await Browser2.OpenAsync(string.Format(Constants.Urls.OfficialWebsite_Fast_Login_, token.AccessToken, HttpUtility.UrlEncode(token.ExpiresIn.ToString("R")), HttpUtility.UrlEncode(url)));
-                    return;
-                }
-                break;
-            case FastLoginWebChannel.WattGame:
-                var shopToken = await userManager.GetShopAuthTokenAsync();
-                if (shopToken != null)
-                {
-                    var cookieMaxAge = (shopToken.ExpiresIn - DateTimeOffset.Now).TotalSeconds;
-                    await Browser2.OpenAsync(string.Format(Constants.Urls.WattGame_Fast_Login_, shopToken.AccessToken, HttpUtility.UrlEncode(cookieMaxAge.ToString()), HttpUtility.UrlEncode(url)));
-                    return;
-                }
-                break;
+            var token = await userManager.GetAuthTokenAsync();
+            if (token != null)
+            {
+                await Browser2.OpenAsync(string.Format(Constants.Urls.OfficialWebsite_Fast_Login_, token.AccessToken, HttpUtility.UrlEncode(token.ExpiresIn.ToString("R")), HttpUtility.UrlEncode(url)));
+                return;
+            }
         }
-        await Browser2.OpenAsync(url.ToString());
+        await Browser2.OpenAsync(url);
     }
 
     /// <summary>

@@ -45,7 +45,6 @@ public partial class LoginOrRegisterWindowViewModel : WindowViewModel, SendSmsUI
         var msg = Strings.Success_.Format((rsp?.IsLoginOrRegister ?? false) ? Strings.User_Login : Strings.User_Register);
         close?.Invoke(false);
         Toast.Show(ToastIcon.Success, msg);
-        UserService.Current.RefreshShopToken();
     }
 
     async Task SendSmsAsync() => await this.SendSmsAsync(() => new()

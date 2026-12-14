@@ -7,6 +7,34 @@ namespace BD.WTTS.UnitTest;
 public sealed class SettingsReloadTest
 {
     [Test]
+    public async Task FirstExternalResetAfterLocalSaveIsDelivered()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(directory.FullName, "GeneralSettings.json");
+            IOptionsMonitor<GeneralSettings_> monitor = new ISettings<GeneralSettings_>.OptionsMonitor(path);
+            var original = monitor.CurrentValue;
+            var first = new TaskCompletionSource<GeneralSettings_>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var subscription = monitor.OnChange((model, _) => first.TrySetResult(model));
+            original.CustomWebProxyModePort = 43210;
+            SettingsExtensions.TrySave_____(monitor, true);
+            SettingsExtensions.TrySave_____(monitor);
+
+            var temp = Path.Combine(directory.FullName, "external.json");
+            await File.WriteAllTextAsync(temp, """{"GeneralSettings":{}}""");
+            File.Move(temp, path, overwrite: true);
+            var updated = await first.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.That(updated.CustomWebProxyModePort, Is.EqualTo(new GeneralSettings_().CustomWebProxyModePort));
+            Assert.That(updated, Is.SameAs(monitor.CurrentValue));
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Test]
     public async Task ListenersReceiveOneSnapshotOfEachFileChange()
     {
         var directory = Directory.CreateTempSubdirectory();

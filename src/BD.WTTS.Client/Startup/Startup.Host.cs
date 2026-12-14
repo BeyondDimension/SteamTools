@@ -64,8 +64,7 @@ partial class Startup // 配置 Host
         // Apply the saved culture before plugins and view models capture localized text.
         if (ISettings<UISettings_>.Load(directoryExists, out var @delegate1, out var uiSettings))
             InvalidConfigurationFileNames.Add(UISettings_.Name);
-        else
-            @delegate += @delegate1;
+        @delegate += @delegate1;
         ResourceService.InitializeLanguage(uiSettings?.CurrentValue.Language);
 
 #if (WINDOWS || MACCATALYST || MACOS || LINUX) && !(IOS || ANDROID)
@@ -191,8 +190,7 @@ partial class Startup // 配置 Host
 
         if (ISettings<SteamSettings_>.Load(directoryExists, out var @delegate2))
             InvalidConfigurationFileNames.Add(SteamSettings_.Name);
-        else
-            @delegate += @delegate2;
+        @delegate += @delegate2;
 
         if (TryGetPlugins(out var plugins_cfg))
         {
