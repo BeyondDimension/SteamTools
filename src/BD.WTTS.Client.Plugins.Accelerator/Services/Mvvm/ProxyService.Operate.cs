@@ -187,6 +187,7 @@ partial class ProxyService
         bool isEnableScript;
         bool onlyEnableProxyScript;
         long scriptRevision;
+        bool proxyFallbackToLoopback = false;
 
         await scriptOperation.WaitAsync();
         try
@@ -217,6 +218,17 @@ partial class ProxyService
                 twoLevelAgentIp, twoLevelAgentPortId, twoLevelAgentUserName, twoLevelAgentPassword, proxyDNS,
                 isSupportIpv6, proxyToken, scopeMode, presets, customRules);
             startProxyResult = await reverseProxyService.StartProxyAsync(Serializable.SMP2(reverseProxySettings));
+            if (proxyMode == ProxyMode.Hosts
+                && IPAddress.Any.Equals(proxyIp_.Value)
+                && startProxyResult.Code == StartProxyResultCode.ListenerBindFailed)
+            {
+                // Hosts 模式下监听端口固定为 443，若该端口已被其他程序绑定在某个具体网络地址上，
+                // 0.0.0.0 将无法绑定；此时改用回环地址重试一次（Hosts 记录中写入的也是 127.0.0.1）。
+                SetProxyIp(IPAddress.Loopback);
+                startProxyResult = await reverseProxyService.StartProxyAsync(
+                    Serializable.SMP2(reverseProxySettings with { ProxyIp = proxyIp }));
+                proxyFallbackToLoopback = startProxyResult.Code == StartProxyResultCode.Ok;
+            }
         }
         finally
         {
@@ -282,6 +294,9 @@ partial class ProxyService
                     }
                     break;
             }
+            if (proxyFallbackToLoopback)
+                Toast.Show(ToastIcon.Info, Strings.CommunityFix_ProxyFallbackToLoopback_.Format(httpsPort));
+
             traySession = new(Stopwatch.GetTimestamp(),
                 onlyEnableProxyScript || proxyDomains == null ? [] : proxyDomains.OrderBy(static project => project.Order)
                     .Select(static project => project.Name).ToArray(),
