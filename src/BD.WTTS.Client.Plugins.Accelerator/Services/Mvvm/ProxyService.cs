@@ -651,13 +651,31 @@ public sealed partial class ProxyService
         await ExitAsync().ConfigureAwait(false);
     }
 
+    int exited;
+
     public async ValueTask ExitAsync()
     {
+        if (Interlocked.Exchange(ref exited, 1) != 0)
+            return;
+
         scriptSubscriptions.Dispose();
         if (ProxyStatus)
         {
-            await StopProxyServiceAsync(isExit: true);
+            try
+            {
+                await StopProxyServiceAsync(isExit: true).ConfigureAwait(false);
+            }
+            finally
+            {
+                ProxyStatus = false;
+            }
         }
-        reverseProxyService.Dispose();
+        try
+        {
+            reverseProxyService.Dispose();
+        }
+        catch
+        {
+        }
     }
 }

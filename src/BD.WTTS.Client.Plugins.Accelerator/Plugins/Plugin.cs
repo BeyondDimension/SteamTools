@@ -232,12 +232,17 @@ public sealed class Plugin : PluginBase<Plugin>, IPlugin
     {
         try
         {
-            await ProxyService.ExitIfCreatedAsync();
+            await ProxyService.ExitIfCreatedAsync().ConfigureAwait(false);
             GameAcceleratorSettings.MyGames.Save();
         }
         catch
         {
 
+        }
+        finally
+        {
+            reverseProxyService.TrySetCanceled();
+            certificateManager.TrySetCanceled();
         }
     }
 

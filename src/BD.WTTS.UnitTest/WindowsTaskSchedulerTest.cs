@@ -2,6 +2,7 @@
 using BD.WTTS.Helpers;
 using BD.WTTS.Settings;
 using BD.WTTS.Settings.Abstractions;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Xml.Linq;
 
 namespace BD.WTTS.UnitTest;
@@ -289,6 +290,107 @@ public sealed class WindowsTaskSchedulerTest
         {
             first?.Dispose();
             second?.Dispose();
+        }
+    }
+
+    [Test]
+    [Platform("Win")]
+    public async Task IpcMainProcessService_DisposeTerminatesTrackedSubProcessAndIgnoresLateRegistration()
+    {
+        var ipc = new IPCMainProcessServiceImpl(NullLoggerFactory.Instance);
+        Process? child = null;
+        try
+        {
+            child = ipc.AddDaemonWithStartSubProcess("UnitTestDummy", _ => Process.Start(new ProcessStartInfo
+            {
+                FileName = "ping.exe",
+                Arguments = "-n 30 127.0.0.1",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            }));
+
+            Assert.That(child, Is.Not.Null);
+            var childPid = child!.Id;
+
+            await ipc.DisposeAsync();
+
+            using var check = TryGetProcess(childPid);
+            if (check != null)
+            {
+                Assert.That(check.WaitForExit(3000), Is.True, "Tracked subprocess should be terminated on IPC dispose.");
+            }
+
+            var lateInvoked = false;
+            var late = ipc.AddDaemonWithStartSubProcess("UnitTestLate", _ =>
+            {
+                lateInvoked = true;
+                return null;
+            });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(late, Is.Null);
+                Assert.That(lateInvoked, Is.False);
+            });
+        }
+        finally
+        {
+            try
+            {
+                if (child != null && !child.HasExited)
+                    child.Kill(entireProcessTree: true);
+            }
+            catch
+            {
+            }
+            child?.Dispose();
+        }
+
+        static Process? TryGetProcess(int pid)
+        {
+            try
+            {
+                return Process.GetProcessById(pid);
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
+        }
+    }
+
+    sealed class StoppedSyncContext : SynchronizationContext
+    {
+        public int PostCount;
+        public override void Post(SendOrPostCallback d, object? state) => Interlocked.Increment(ref PostCount);
+    }
+
+    [Test]
+    public void RestoringSyncContext_PreventsDeadlockDuringPostUiAsyncTeardown()
+    {
+        var previous = SynchronizationContext.Current;
+        var stopped = new StoppedSyncContext();
+        try
+        {
+            // Simulate Avalonia leaving its SynchronizationContext installed after MainLoop exits.
+            SynchronizationContext.SetSynchronizationContext(stopped);
+            SynchronizationContext.SetSynchronizationContext(previous);
+
+            var task = RunAsyncTeardownAsync();
+            Assert.Multiple(() =>
+            {
+                Assert.That(task.Wait(TimeSpan.FromSeconds(3)), Is.True);
+                Assert.That(Volatile.Read(ref stopped.PostCount), Is.EqualTo(0));
+            });
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+
+        static async Task RunAsyncTeardownAsync()
+        {
+            await Task.Delay(20);
         }
     }
 }

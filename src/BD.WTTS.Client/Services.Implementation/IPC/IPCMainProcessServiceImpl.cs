@@ -14,7 +14,8 @@ namespace BD.WTTS.Services.Implementation;
 /// </summary>
 public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
 {
-    bool disposedValue;
+    int disposedState;
+    bool IsDisposed => Volatile.Read(ref disposedState) != 0;
     IpcProvider? ipcProvider;
     readonly ILogger logger;
     readonly List<string> moduleNames = new();
@@ -53,6 +54,7 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
     }
 
     readonly ConcurrentDictionary<string, Process> subProcesses = new();
+    readonly ConcurrentDictionary<string, PeerProxy> connectedPeers = new();
     readonly ConcurrentDictionary<string, Func<IPCMainProcessService, ValueTask<Process?>>> startSubProcesses = new();
     readonly ConcurrentBag<string> isReconnected = new();
 
@@ -60,6 +62,12 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
     {
         if (process == null)
             return;
+
+        if (IsDisposed)
+        {
+            TryTerminateProcess(process);
+            return;
+        }
 
         if (subProcesses.TryGetValue(moduleName, out var process1))
         {
@@ -90,10 +98,41 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
         {
             subProcesses.TryAdd(moduleName, process);
         }
+
+        // 若 AddSubProcess 与 DisposeAsyncCore 并发交叉，确保不会漏掉刚登记的子进程。
+        if (IsDisposed && subProcesses.TryRemove(moduleName, out var raceProcess))
+        {
+            TryTerminateProcess(raceProcess);
+        }
+    }
+
+    static void TryTerminateProcess(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+                process.KillEntireProcessTree();
+        }
+        catch
+        {
+        }
+        finally
+        {
+            try
+            {
+                process.Dispose();
+            }
+            catch
+            {
+            }
+        }
     }
 
     public Process? AddDaemonWithStartSubProcess(string moduleName, Func<IPCMainProcessService, Process?> @delegate)
     {
+        if (IsDisposed)
+            return null;
+
         ValueTask<Process?> StartSubProcessDelegate(IPCMainProcessService ipc)
         {
             var process = @delegate(ipc);
@@ -115,6 +154,9 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
 
     public async ValueTask<Process?> AddDaemonWithStartSubProcessAsync(string moduleName, Func<IPCMainProcessService, ValueTask<Process?>> @delegate)
     {
+        if (IsDisposed)
+            return null;
+
         if (startSubProcesses.ContainsKey(moduleName))
         {
             startSubProcesses[moduleName] = @delegate;
@@ -327,7 +369,7 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
 
         void AdministratorExited(Process process)
         {
-            if (disposedValue || IPlatformService.IPCRoot.IsCompleted)
+            if (IsDisposed || IPlatformService.IPCRoot.IsCompleted)
                 return;
             int exitCode;
             try
@@ -350,8 +392,11 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
 #if DEBUG
         logger.LogInformation("收到 {peerName} 连接", e.Peer.PeerName);
 #endif
-        var pipeName = ipcProvider.ThrowIsNull().IpcContext.PipeName;
+        var pipeName = ipcProvider?.IpcContext.PipeName;
+        if (IsDisposed || string.IsNullOrEmpty(pipeName))
+            return;
         var moduleName = e.Peer.PeerName.TrimStart($"{pipeName}_");
+        connectedPeers[moduleName] = e.Peer;
 
         var isReconnected = this.isReconnected.Contains(moduleName);
         if (!isReconnected) this.isReconnected.Add(moduleName);
@@ -418,7 +463,7 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
 
                     peer.PeerConnectionBroken += async (_, _) =>
                     {
-                        if (disposedValue || ipcProvider == null)
+                        if (IsDisposed || ipcProvider == null)
                             return; // 被释放或者 ipc 提供者为 null 则跳过
 #if DEBUG
                         logger.LogError("连接断开 {peerName}", peer.PeerName);
@@ -462,7 +507,7 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
                             }
                         }
 
-                        if (startSubProcesses.TryGetValue(moduleName, out var startSubProcess))
+                        if (!IsDisposed && startSubProcesses.TryGetValue(moduleName, out var startSubProcess))
                         {
                             // 连接断开时重新启动进程
                             await startSubProcess.Invoke(this);
@@ -601,33 +646,95 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
 
     async ValueTask DisposeAsyncCore()
     {
-        if (!disposedValue)
-        {
-#if WINDOWS
-            IPlatformService.IPCRoot.SetStarter(null);
-#endif
-            //if (moduleNames.Count != 0)
-            //{
-            //    await ExitModules(moduleNames);
-            //}
+        if (Interlocked.Exchange(ref disposedState, 1) != 0)
+            return;
 
-            // 释放托管状态(托管对象)
+        // 先置释放标志并清空拉起委托，防止关闭管道触发 PeerConnectionBroken 时重新拉起子进程。
+        startSubProcesses.Clear();
+#if WINDOWS
+        IPlatformService.IPCRoot.SetStarter(null);
+        IPlatformService.IPCRoot.FailInitialization(new OperationCanceledException("IPC main process is shutting down."));
+#endif
+
+        var peers = connectedPeers.ToArray();
+        connectedPeers.Clear();
+        var processes = subProcesses.ToArray();
+        subProcesses.Clear();
+
+        var provider = ipcProvider;
+        if (provider != null && peers.Length > 0)
+        {
+            // 先通过 IPC 优雅通知已连接子进程退出（在 MSIX 中等权限主进程 -> 高权限子进程下同样有效）。
+            var notifyTasks = new Task[peers.Length];
+            for (var i = 0; i < peers.Length; i++)
+            {
+                var peer = peers[i].Value;
+                notifyTasks[i] = Task.Run(() =>
+                {
+                    try
+                    {
+                        provider.CreateIpcProxy<IPCSubProcessModuleService>(peer).Dispose();
+                    }
+                    catch
+                    {
+                    }
+                });
+            }
+
             try
             {
-                ipcProvider?.Dispose();
+                await Task.WhenAll(notifyTasks).WaitAsync(TimeSpan.FromMilliseconds(800)).ConfigureAwait(false);
             }
-            catch (InvalidOperationException)
+            catch
             {
-                // Unhandled exception. System.InvalidOperationException: 未启动之前，不能获取 IpcServerService 属性的值
-                // at dotnetCampus.Ipc.Pipes.IpcProvider.get_IpcServerService()
-                // at dotnetCampus.Ipc.Pipes.IpcProvider.Dispose()
-                // at BD.WTTS.Services.Implementation.IPCServiceImpl.Dispose(Boolean disposing)
             }
+        }
 
-            // 释放未托管的资源(未托管的对象)并重写终结器
-            // 将大型字段设置为 null
-            ipcProvider = null;
-            disposedValue = true;
+        // 释放托管状态(托管对象)
+        provider = Interlocked.Exchange(ref ipcProvider, null);
+        try
+        {
+            provider?.Dispose();
+        }
+        catch (InvalidOperationException)
+        {
+            // Unhandled exception. System.InvalidOperationException: 未启动之前，不能获取 IpcServerService 属性的值
+            // at dotnetCampus.Ipc.Pipes.IpcProvider.get_IpcServerService()
+            // at dotnetCampus.Ipc.Pipes.IpcProvider.Dispose()
+            // at BD.WTTS.Services.Implementation.IPCServiceImpl.Dispose(Boolean disposing)
+        }
+
+        // 短暂等待子进程自然退出，超时仍残留则直接清理整个进程树。
+        if (processes.Length > 0)
+        {
+            var deadline = Stopwatch.GetTimestamp() + Stopwatch.Frequency;
+            foreach (var (_, process) in processes)
+            {
+                try
+                {
+                    if (!process.HasExited)
+                    {
+                        var remainingMs = (int)Math.Max(0, (deadline - Stopwatch.GetTimestamp()) * 1000 / Stopwatch.Frequency);
+                        if (remainingMs > 0)
+                            process.WaitForExit(remainingMs);
+                        if (!process.HasExited)
+                            process.KillEntireProcessTree();
+                    }
+                }
+                catch
+                {
+                }
+                finally
+                {
+                    try
+                    {
+                        process.Dispose();
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
         }
     }
 }

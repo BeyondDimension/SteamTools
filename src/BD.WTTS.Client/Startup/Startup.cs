@@ -614,7 +614,7 @@ Failed to initialize FileSystem, access denied.
                 {
                     try
                     {
-                        await plugin.OnExit();
+                        await plugin.OnExit().ConfigureAwait(false);
                     }
                     catch (Exception ex)
                     {
@@ -633,68 +633,75 @@ Failed to initialize FileSystem, access denied.
         }
         finally
         {
-            singleInstancePipeline?.Dispose();
-            if (!IsDesignMode && !skipTeardown)
+            try
             {
-                try
+                if (!IsDesignMode && !skipTeardown)
                 {
-                    await DisposeAppAsync();
-                }
-                catch (Exception ex)
-                {
-                    GlobalExceptionHandler.Handler(ex, nameof(DisposeAppAsync));
-                }
+                    try
+                    {
+                        await DisposeAppAsync().ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        GlobalExceptionHandler.Handler(ex, nameof(DisposeAppAsync));
+                    }
 
-                try
-                {
+                    try
+                    {
 #if MACOS
-                    Ioc.Dispose();
+                        Ioc.Dispose();
 #else
-                    await Ioc.DisposeAsync();
+                        await Ioc.DisposeAsync().ConfigureAwait(false);
 #endif
-                }
-                catch (Exception ex)
-                {
-                    const string _name = $"{nameof(Ioc)}.{nameof(Ioc.DisposeAsync)}";
-                    GlobalExceptionHandler.Handler(ex, _name);
-                }
+                    }
+                    catch (Exception ex)
+                    {
+                        const string _name = $"{nameof(Ioc)}.{nameof(Ioc.DisposeAsync)}";
+                        GlobalExceptionHandler.Handler(ex, _name);
+                    }
 
-                try
-                {
-                    NLogManager.Shutdown();
-                }
-                catch
-                {
+                    try
+                    {
+                        NLogManager.Shutdown();
+                    }
+                    catch
+                    {
 
-                }
+                    }
 
 #if WINDOWS || LINUX || APP_REVERSE_PROXY
-                try
-                {
-                    VisualStudioAppCenterSDK.UtilsImpl.Instance.OnExit(null, EventArgs.Empty);
-                }
-                catch
-                {
+                    try
+                    {
+                        VisualStudioAppCenterSDK.UtilsImpl.Instance.OnExit(null, EventArgs.Empty);
+                    }
+                    catch
+                    {
 
-                }
+                    }
 #endif
 
-                switch (ModuleName)
-                {
-                    case IPlatformService.IPCRoot.moduleName:
+                    switch (ModuleName)
+                    {
+                        case IPlatformService.IPCRoot.moduleName:
 #if WINDOWS
-                        try
-                        {
-                            // 退出时执行覆盖更新
-                            IAppUpdateService.OverwriteUpgrade();
-                        }
-                        catch
-                        {
-                            // 此处写不了日志
-                        }
+                            try
+                            {
+                                // 退出时执行覆盖更新
+                                IAppUpdateService.OverwriteUpgrade();
+                            }
+                            catch
+                            {
+                                // 此处写不了日志
+                            }
 #endif
-                        break;
+                            break;
+                    }
                 }
+            }
+            finally
+            {
+                // 延迟到应用与容器释放完成后再释放单实例互斥量，避免退出清理未完成时新实例并发抢占资源。
+                singleInstancePipeline?.Dispose();
             }
         }
     }
