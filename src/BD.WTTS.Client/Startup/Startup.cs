@@ -2,6 +2,7 @@
 using System.CommandLine;
 #endif
 #if WINDOWS
+using BD.WTTS.Helpers;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
 #endif
@@ -30,6 +31,9 @@ public abstract partial class Startup
 #if (WINDOWS || MACCATALYST || MACOS || LINUX) && !(IOS || ANDROID)
     string[]? args;
     string? pendingProtocolUrl;
+#if WINDOWS
+    bool launchedBySkipUac;
+#endif
 
     public Startup(string[]? args = null)
     {
@@ -299,8 +303,13 @@ public abstract partial class Startup
 
 #if WINDOWS
         var isRunningAsUwp = DesktopBridgeHelper.Init();
+        var rawArgsForElevation = this.args ?? GetProcessCommandLineArgsWithoutExecutable();
+        var cleanedRawArgs = WindowsTaskScheduler.StripSkipUacInternalArgs(rawArgsForElevation, out launchedBySkipUac);
+        if (this.args != null || launchedBySkipUac || cleanedRawArgs.Length != rawArgsForElevation.Length)
+            this.args = cleanedRawArgs;
 #endif
 
+        var skipTeardown = false;
         try
         {
 #if STARTUP_WATCH_TRACE || DEBUG
@@ -309,7 +318,18 @@ public abstract partial class Startup
 
             var args = GetCommandLineArgs();
             if (args == null)
+            {
+                skipTeardown = true;
                 return 0;
+            }
+
+#if WINDOWS
+            if (await TryHandleWindowsSelfElevationAsync(args, cleanedRawArgs, isRunningAsUwp, launchedBySkipUac))
+            {
+                skipTeardown = true;
+                return 0;
+            }
+#endif
 
             if (args.FirstOrDefault() == IPlatformService.IPCRoot.CommandName)
             {
@@ -344,6 +364,16 @@ public abstract partial class Startup
                 => CurrentDomain_AssemblyLoad(args.LoadedAssembly);
             static void CurrentDomain_AssemblyLoad(Assembly loadedAssembly)
             {
+#if WTTS_NATIVE_AOT
+                var asmName = loadedAssembly.GetName().Name;
+                if (string.IsNullOrEmpty(asmName) ||
+                    asmName.StartsWith("System.", StringComparison.Ordinal) ||
+                    asmName.StartsWith("Microsoft.", StringComparison.Ordinal) ||
+                    asmName is "mscorlib" or "netstandard" or "WindowsBase")
+                {
+                    return;
+                }
+#endif
 #if DEBUG
                 if (DebugConsole.WriteAssemblyLoad)
                 {
@@ -442,11 +472,15 @@ public abstract partial class Startup
             #region RuntimeConfiguration 运行时配置
 
             // 注册 MemoryPack 某些自定义类型的格式化，如 Cookie, IPAddress, RSAParameters
+#if WTTS_NATIVE_AOT
+            MemoryPackFormatterProvider.Register<MemoryPackFormatters>();
+#else
             HashSet<Type> types = new();
             MemoryPackFormatters.OnRegister = type => types.Add(type);
             MemoryPackFormatterProvider.Register<MemoryPackFormatters>();
             MemoryPackFormatters.OnRegister = null;
             InitNJsonSerializer(types);
+#endif
 
             // 添加 .NET Framework 中可用的代码页提供对编码提供程序
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -560,11 +594,19 @@ Failed to initialize FileSystem, access denied.
             if (IsDesignMode)
                 return 0;
 
-            // https://docs.microsoft.com/zh-cn/archive/msdn-magazine/2019/march/net-parse-the-command-line-with-system-commandline
-            var rootCommand = new RootCommand(Strings.L10nCore_CommandLineTools);
-            ConfigureCommands(rootCommand, args);
+            int exitCode;
+            if (TryDispatchFastPathCommand(args))
+            {
+                exitCode = 0;
+            }
+            else
+            {
+                // https://docs.microsoft.com/zh-cn/archive/msdn-magazine/2019/march/net-parse-the-command-line-with-system-commandline
+                var rootCommand = new RootCommand(Strings.L10nCore_CommandLineTools);
+                ConfigureCommands(rootCommand, args);
 
-            var exitCode = rootCommand.Parse(args).InvokeAsync().GetAwaiter().GetResult();
+                exitCode = rootCommand.Parse(args).InvokeAsync().GetAwaiter().GetResult();
+            }
 
             if (TryGetPlugins(out var plugins))
             {
@@ -592,7 +634,7 @@ Failed to initialize FileSystem, access denied.
         finally
         {
             singleInstancePipeline?.Dispose();
-            if (!IsDesignMode)
+            if (!IsDesignMode && !skipTeardown)
             {
                 try
                 {
@@ -656,5 +698,97 @@ Failed to initialize FileSystem, access denied.
             }
         }
     }
+
+#if WINDOWS
+    static string[] GetProcessCommandLineArgsWithoutExecutable()
+    {
+        var cmdArgs = Environment.GetCommandLineArgs();
+        return cmdArgs.Length > 1 ? cmdArgs[1..] : Array.Empty<string>();
+    }
+
+    internal static bool RequiresWindowsSelfElevation(
+        bool isMainProcess,
+        bool isConsoleLineToolProcess,
+        string[] parsedArgs,
+        string? pendingProtocolUrl,
+        out string? existingInstanceMessage)
+    {
+        if (isMainProcess)
+        {
+            existingInstanceMessage = !string.IsNullOrWhiteSpace(pendingProtocolUrl)
+                ? pendingProtocolUrl
+                : key_show;
+            return true;
+        }
+
+        if (isConsoleLineToolProcess && parsedArgs.Length > 0)
+        {
+            var command = parsedArgs[0];
+            if (string.Equals(command, "c", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(command, "devtools", StringComparison.OrdinalIgnoreCase))
+            {
+                existingInstanceMessage = key_show;
+                return true;
+            }
+
+            if (string.Equals(command, key_proxy, StringComparison.OrdinalIgnoreCase))
+            {
+                var on = false;
+                var off = false;
+                for (var i = 1; i < parsedArgs.Length; i++)
+                {
+                    if (string.Equals(parsedArgs[i], "-on", StringComparison.OrdinalIgnoreCase))
+                        on = true;
+                    else if (string.Equals(parsedArgs[i], "-off", StringComparison.OrdinalIgnoreCase))
+                        off = true;
+                }
+
+                var status = on ? OnOffToggle.On : (off ? OnOffToggle.Off : OnOffToggle.Toggle);
+                existingInstanceMessage = $"{key_proxy} {status}";
+                return true;
+            }
+        }
+
+        existingInstanceMessage = null;
+        return false;
+    }
+
+    async ValueTask<bool> TryHandleWindowsSelfElevationAsync(
+        string[] parsedArgs,
+        string[] cleanedRawArgs,
+        bool isRunningAsUwp,
+        bool launchedBySkipUac)
+    {
+        if (IsDesignMode || isRunningAsUwp || !Environment.UserInteractive || WindowsPlatformServiceImpl.IsPrivilegedProcess)
+            return false;
+
+        if (!RequiresWindowsSelfElevation(IsMainProcess, IsConsoleLineToolProcess, parsedArgs, pendingProtocolUrl, out var existingInstanceMessage))
+            return false;
+
+        // 若已有同路径高权限实例在运行，直接通过单实例管道唤醒或转发命令，无需触发提权。
+        if (!string.IsNullOrEmpty(existingInstanceMessage) &&
+            SingleInstancePipeline.TryForwardToRunningInstance(existingInstanceMessage))
+        {
+            return true;
+        }
+
+        // 优先尝试通过预注册的 SkipUAC 计划任务静默提权（防循环守卫避免无限重启）。
+        if (!launchedBySkipUac &&
+            ScheduledTaskServiceImpl.TryRunSkipUac(Constants.HARDCODED_APP_NAME, cleanedRawArgs))
+        {
+            return true;
+        }
+
+        // 附加调试器时保持当前进程以便直接调试，不强制弹窗重启。
+        if (Debugger.IsAttached)
+            return false;
+
+        var arguments = cleanedRawArgs.Length == 0
+            ? string.Empty
+            : string.Join(' ', cleanedRawArgs.Select(WindowsTaskScheduler.QuoteCommandLineArgument));
+        _ = await RunSelfAsAdministrator(arguments);
+        return true;
+    }
+#endif
 #endif
 }

@@ -194,6 +194,10 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
 #endif
             )
         {
+#if WINDOWS
+            // 若此前提权失败/被取消，重置状态；随后 StartProcessAsAdministratorAsync 访问 IPCRoot.Instance 时按需启动。
+            IPlatformService.IPCRoot.ResetIfFailed();
+#endif
             var psi_ = Serializable.SMP2(psi);
             var startPid = await IPlatformService.Instance.StartProcessAsAdministratorAsync(psi_);
             if (startPid == default)
@@ -256,7 +260,14 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
         ipcProvider.StartServer();
 
 #if WINDOWS
-        // 启动管理员权限服务进程
+        // 注册按需惰性启动回调：已提权或未触发管理员专属操作时不常驻额外的 -clt sudo 进程，节省内存与启动耗时。
+        IPlatformService.IPCRoot.SetStarter(StartAdministratorServiceInBackground);
+#endif
+    }
+
+#if WINDOWS
+    void StartAdministratorServiceInBackground()
+    {
         Task2.InBackground(async () =>
         {
             try
@@ -264,26 +275,48 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
                 var processPath = Environment.ProcessPath;
                 processPath.ThrowIsNull();
                 var pipeName = ipcProvider.ThrowIsNull().IpcContext.PipeName;
+                var pid = Environment.ProcessId;
                 const string arguments_ =
                     $"-clt {IPlatformService.IPCRoot.CommandName} {IPlatformService.IPCRoot.args_PipeName} {{0}} {IPlatformService.IPCRoot.args_ProcessId} {{1}}";
                 var arguments = string.Format(arguments_, pipeName, pid);
+                var wasCanceled = false;
                 var process = await AddDaemonWithStartSubProcessAsync(IPlatformService.IPCRoot.moduleName, async _ =>
                 {
-                    return await Policy.HandleResult<Process?>(x => x == null)
-                        .RetryAsync(3)
-                        .ExecuteAsync(async () =>
+                    // 非管理员进程需要弹出 UAC（如 MSIX 商店版），绝不在用户取消或失败时连续重试弹框，避免多次 UAC 骚扰。
+                    var maxAttempts = WindowsPlatformServiceImpl.IsPrivilegedProcess ? 4 : 1;
+                    for (var attempt = 0; attempt < maxAttempts; attempt++)
                     {
                         if (OSShuttingDownHelper.IsSystemShuttingDown())
                             return null;
-                        return await WindowsPlatformServiceImpl.StartAsAdministrator(processPath, arguments);
-                    });
+                        var (started, canceled) = WindowsPlatformServiceImpl.StartAsAdministratorWithStatus(processPath, arguments);
+                        if (canceled)
+                        {
+                            wasCanceled = true;
+                            return null;
+                        }
+                        if (started != null)
+                            return started;
+                    }
+                    return null;
                 });
                 if (process == null)
-                    throw new InvalidOperationException("The administrator service could not be started or elevation was canceled.");
-                process.EnableRaisingEvents = true;
-                process.Exited += (_, _) => AdministratorExited(process);
-                if (process.HasExited)
-                    AdministratorExited(process);
+                {
+                    var message = wasCanceled
+                        ? "The administrator service elevation was canceled by the user."
+                        : "The administrator service could not be started.";
+                    throw new InvalidOperationException(message);
+                }
+                try
+                {
+                    process.EnableRaisingEvents = true;
+                    process.Exited += (_, _) => AdministratorExited(process);
+                    if (process.HasExited)
+                        AdministratorExited(process);
+                }
+                catch (Win32Exception)
+                {
+                    // Medium IL 句柄无法监听高权限子进程退出时依赖 IPC 连接状态。
+                }
             }
             catch (Exception ex)
             {
@@ -294,14 +327,23 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
 
         void AdministratorExited(Process process)
         {
-            if (disposedValue || IPlatformService.IPCRoot.Instance.IsCompleted)
+            if (disposedValue || IPlatformService.IPCRoot.IsCompleted)
                 return;
-            var exception = new InvalidOperationException($"The administrator service exited before IPC connected (exit {process.ExitCode}).");
+            int exitCode;
+            try
+            {
+                exitCode = process.ExitCode;
+            }
+            catch
+            {
+                exitCode = -1;
+            }
+            var exception = new InvalidOperationException($"The administrator service exited before IPC connected (exit {exitCode}).");
             IPlatformService.IPCRoot.FailInitialization(exception);
             logger.LogError(exception, "Administrator IPC initialization failed.");
         }
-#endif
     }
+#endif
 
     async void IpcProvider_PeerConnected(object? sender, PeerConnectedArgs e)
     {
@@ -403,20 +445,20 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
                         if (subProcesses.TryGetValue(moduleName, out var subProcess))
                         {
                             subProcesses.TryRemove(moduleName, out var _);
-                            if (!subProcess.HasExited)
+                            try
                             {
-                                subProcess.WaitForExit(3700);
                                 if (!subProcess.HasExited)
                                 {
-                                    try
+                                    subProcess.WaitForExit(3700);
+                                    if (!subProcess.HasExited)
                                     {
                                         subProcess.KillEntireProcessTree();
                                     }
-                                    catch
-                                    {
-
-                                    }
                                 }
+                            }
+                            catch
+                            {
+
                             }
                         }
 
@@ -561,6 +603,9 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
     {
         if (!disposedValue)
         {
+#if WINDOWS
+            IPlatformService.IPCRoot.SetStarter(null);
+#endif
             //if (moduleNames.Count != 0)
             //{
             //    await ExitModules(moduleNames);

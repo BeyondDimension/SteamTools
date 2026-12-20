@@ -136,10 +136,11 @@
 		<PackageReference Include="SimdSkia" Condition="'$(WttsUseSimdSkia)' == 'true'" />
 		<PackageReference Include="SkiaSharp" Condition="'$(WttsUseSimdSkia)' != 'true'" />
 		<PackageReference Include="HarfBuzzSharp" Condition="'$(WttsUseSimdSkia)' != 'true'" />
+		<!-- Visual Studio App Center 已于 2025-03-31 停服，移除无效遥测引用 -->
 		<!--<PackageReference Include="BD.Any.AppCenter" />
-		<PackageReference Include="BD.Any.AppCenter.Analytics" />-->
+		<PackageReference Include="BD.Any.AppCenter.Analytics" />
 		<ProjectReference Include="..\..\ref\appcenter-sdk-dotnet\SDK\AppCenterAnalytics\BD.AppCenter.Analytics.Any\BD.AppCenter.Analytics.Any.csproj" />
-		<ProjectReference Include="..\..\ref\appcenter-sdk-dotnet\SDK\AppCenter\BD.AppCenter.Any\BD.AppCenter.Any.csproj" />
+		<ProjectReference Include="..\..\ref\appcenter-sdk-dotnet\SDK\AppCenter\BD.AppCenter.Any\BD.AppCenter.Any.csproj" />-->
 		<ProjectReference Include="..\..\ref\dotnetCampus.Ipc\src\dotnetCampus.Ipc.Analyzers\dotnetCampus.Ipc.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
 		<ProjectReference Include="..\..\ref\dotnetCampus.Ipc\src\dotnetCampus.Ipc\dotnetCampus.Ipc.csproj" />
 	</ItemGroup>

@@ -105,49 +105,71 @@ partial class WindowsPlatformServiceImpl
         return false;
     }
 
+    const int ERROR_CANCELLED = 1223;
+
+    /// <summary>
+    /// 以管理员权限启动进程，并区分“用户取消 UAC”与其他启动失败。
+    /// </summary>
+    internal static (Process? Process, bool WasCanceled) StartAsAdministratorWithStatus(string fileName, string? arguments = null)
+    {
+#if !DEBUG
+        if (IsPrivilegedProcess)
+            return (Process2.Start(fileName, arguments), false);
+#endif
+
+        var (process, wasCanceled) = TryStartRunAs(fileName, arguments);
+        if (process != null || wasCanceled)
+            return (process, wasCanceled);
+
+        // MSIX 打包环境下若直接对 WindowsApps 内路径触发 runas 失败（非用户取消），尝试回退到 AppExecutionAlias。
+        if (DesktopBridge.IsRunningAsUwp &&
+            string.Equals(fileName, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase))
+        {
+            var aliasPath = DesktopBridgeHelper.TryGetAppExecutionAliasPath();
+            if (!string.IsNullOrWhiteSpace(aliasPath) &&
+                !string.Equals(aliasPath, fileName, StringComparison.OrdinalIgnoreCase))
+            {
+                return TryStartRunAs(aliasPath, arguments);
+            }
+        }
+
+        return (null, false);
+
+        static (Process? Process, bool WasCanceled) TryStartRunAs(string targetFileName, string? targetArguments)
+        {
+            try
+            {
+                ProcessStartInfo psi = new()
+                {
+                    FileName = targetFileName,
+                    Arguments = targetArguments,
+                    UseShellExecute = true,
+                    Verb = "runas",
+                };
+                var process_runas = Process.Start(psi);
+                return (process_runas, false);
+            }
+            catch (Win32Exception ex) when (ex.NativeErrorCode == ERROR_CANCELLED)
+            {
+                return (null, true);
+            }
+            catch
+            {
+                return (null, false);
+            }
+        }
+    }
+
     /// <summary>
     /// 以管理员权限启动进程
     /// </summary>
     /// <param name="fileName"></param>
     /// <param name="arguments"></param>
     /// <returns></returns>
-    internal static /*async*/ ValueTask<Process?> StartAsAdministrator(string fileName, string? arguments = null/*, IReadOnlyDictionary<string, string>? environment = null*/)
+    internal static ValueTask<Process?> StartAsAdministrator(string fileName, string? arguments = null/*, IReadOnlyDictionary<string, string>? environment = null*/)
     {
-#if !DEBUG
-        if (IsPrivilegedProcess)
-            return ValueTask.FromResult(Process2.Start(fileName, arguments));
-#endif
-        //if (!DesktopBridge.IsRunningAsUwp)
-        //{
-        //    var process = await StartAsAdministratorByBypassUAC(fileName, arguments);
-        //    if (process != null)
-        //        return process;
-        //}
-
-        try
-        {
-            ProcessStartInfo psi = new()
-            {
-                FileName = fileName,
-                Arguments = arguments,
-                UseShellExecute = true,
-                Verb = "runas",
-            };
-            // runas 不起作用
-            //if (environment != null)
-            //{
-            //    foreach (var it in environment)
-            //    {
-            //        psi.Environment[it.Key] = it.Value;
-            //    }
-            //}
-            var process_runas = Process.Start(psi);
-            return ValueTask.FromResult(process_runas);
-        }
-        catch
-        {
-            return ValueTask.FromResult<Process?>(null);
-        }
+        var (process, _) = StartAsAdministratorWithStatus(fileName, arguments);
+        return ValueTask.FromResult(process);
     }
 }
 #endif

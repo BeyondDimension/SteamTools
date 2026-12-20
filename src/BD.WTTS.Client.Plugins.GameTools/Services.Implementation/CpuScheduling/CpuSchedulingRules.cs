@@ -16,7 +16,7 @@ internal sealed record CpuSchedulingRuleSettings(
     bool Disabled = false,
     CpuSchedulingRule[]? Rules = null);
 
-[JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true)]
+[JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true, GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(CpuSchedulingRuleSettings))]
 internal partial class CpuSchedulingRuleJsonContext : JsonSerializerContext;
 

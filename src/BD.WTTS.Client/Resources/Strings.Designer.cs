@@ -17249,6 +17249,33 @@ namespace BD.WTTS.Client.Resources {
         }
         
         /// <summary>
+        ///     Looks up a localized string similar to 跳过 UAC 提示.
+        /// </summary>
+        public static string Settings_General_SkipUacPrompt {
+            get {
+                return ResourceManager.GetString("Settings_General_SkipUacPrompt", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///     Looks up a localized string similar to 通过计划任务启动，减少 UAC 弹窗提示.
+        /// </summary>
+        public static string Settings_General_SkipUacPrompt_Tip {
+            get {
+                return ResourceManager.GetString("Settings_General_SkipUacPrompt_Tip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///     Looks up a localized string similar to 配置跳过 UAC 计划任务失败，请确认当前以管理员权限运行且 Windows 任务计划程序服务正常.
+        /// </summary>
+        public static string Settings_General_SkipUacPrompt_Fail {
+            get {
+                return ResourceManager.GetString("Settings_General_SkipUacPrompt_Fail", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///     Looks up a localized string similar to 存储空间.
         /// </summary>
         public static string Settings_General_StorageSpace {

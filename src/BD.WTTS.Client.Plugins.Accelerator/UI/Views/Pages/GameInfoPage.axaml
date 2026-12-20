@@ -156,7 +156,7 @@
                     CornerRadius="7">
                     <spp:Image2
                         DecodeWidth="36"
-                        FallbackSource="avares://BD.WTTS.Client.Plugins.Accelerator/UI/Assets/defaultBackground.png"
+                        FallbackSource="avares://BD.WTTS.Client.Plugins.Accelerator/UI/Assets/defaultBackground.jpg"
                         RenderOptions.BitmapInterpolationMode="HighQuality"
                         Source="{Binding XunYouGame.BestIconUrl}"
                         Stretch="UniformToFill" />

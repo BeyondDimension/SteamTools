@@ -123,7 +123,7 @@
                         Width="400"
                         HorizontalAlignment="Right"
                         DecodeWidth="420"
-                        FallbackSource="avares://BD.WTTS.Client.Plugins.Accelerator/UI/Assets/defaultBackground.png"
+                        FallbackSource="avares://BD.WTTS.Client.Plugins.Accelerator/UI/Assets/defaultBackground.jpg"
                         IsHitTestVisible="False"
                         Opacity="0.16"
                         RenderOptions.BitmapInterpolationMode="HighQuality"
@@ -159,7 +159,7 @@
                                 CornerRadius="9">
                                 <spp:Image2
                                     DecodeWidth="48"
-                                    FallbackSource="avares://BD.WTTS.Client.Plugins.Accelerator/UI/Assets/defaultBackground.png"
+                                    FallbackSource="avares://BD.WTTS.Client.Plugins.Accelerator/UI/Assets/defaultBackground.jpg"
                                     RenderOptions.BitmapInterpolationMode="HighQuality"
                                     Source="{Binding BestIconUrl}"
                                     Stretch="UniformToFill" />

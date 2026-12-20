@@ -1,7 +1,7 @@
 #if WINDOWS
 namespace BD.WTTS.Settings;
 
-[JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true)]
+[JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true, GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(GameWindowToolsSettings_))]
 internal partial class GameWindowToolsSettingsContext : JsonSerializerContext
 {

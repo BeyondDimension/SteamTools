@@ -10,7 +10,8 @@ namespace Mobius.Models;
 [JsonSerializable(typeof(XunYouVipEndTimeRequest))]
 [JsonSerializable(typeof(XunYouVipEndTimeResponse))]
 [JsonSourceGenerationOptions(
-    AllowTrailingCommas = true)]
+    AllowTrailingCommas = true,
+    GenerationMode = JsonSourceGenerationMode.Metadata)]
 sealed partial class SystemTextJsonSerializerContext_XunYouSDK : SystemTextJsonSerializerContext
 {
 }

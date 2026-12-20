@@ -167,7 +167,7 @@
                                             CornerRadius="8">
                                             <spp:Image2
                                                 DecodeWidth="38"
-                                                FallbackSource="avares://BD.WTTS.Client.Plugins.Accelerator/UI/Assets/defaultBackground.png"
+                                                FallbackSource="avares://BD.WTTS.Client.Plugins.Accelerator/UI/Assets/defaultBackground.jpg"
                                                 RenderOptions.BitmapInterpolationMode="HighQuality"
                                                 Source="{Binding IconUrl}"
                                                 Stretch="UniformToFill" />

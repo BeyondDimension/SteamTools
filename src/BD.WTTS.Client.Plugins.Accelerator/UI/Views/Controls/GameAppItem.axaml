@@ -116,7 +116,7 @@
                 <spp:Image2
                     Classes="cover-img"
                     DecodeWidth="360"
-                    FallbackSource="avares://BD.WTTS.Client.Plugins.Accelerator/UI/Assets/defaultBackground.png"
+                    FallbackSource="avares://BD.WTTS.Client.Plugins.Accelerator/UI/Assets/defaultBackground.jpg"
                     RenderOptions.BitmapInterpolationMode="HighQuality"
                     Source="{Binding CoverImageUrl}"
                     Stretch="UniformToFill" />
@@ -195,7 +195,7 @@
                         <spp:Image2
                             Name="AppIcon"
                             DecodeWidth="36"
-                            FallbackSource="avares://BD.WTTS.Client.Plugins.Accelerator/UI/Assets/defaultBackground.png"
+                            FallbackSource="avares://BD.WTTS.Client.Plugins.Accelerator/UI/Assets/defaultBackground.jpg"
                             RenderOptions.BitmapInterpolationMode="HighQuality"
                             Source="{Binding BestIconUrl}"
                             Stretch="UniformToFill" />

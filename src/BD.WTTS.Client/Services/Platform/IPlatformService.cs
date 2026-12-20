@@ -22,62 +22,136 @@ public partial interface IPlatformService : IPCPlatformService
 
         // Completion comes from the IPC receive thread. Never run plugin startup
         // inline there: its continuation may make synchronous IPC calls itself.
-        static readonly TaskCompletionSource<IPCPlatformService> tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        static readonly object syncRoot = new();
+        static TaskCompletionSource<IPCPlatformService> tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        static Action? starter;
+        static bool startRequested;
+
+        internal static void SetStarter(Action? startAction)
+        {
+            Action? toInvoke = null;
+            lock (syncRoot)
+            {
+                starter = startAction;
+                if (startAction != null && startRequested && !tcs.Task.IsCompleted)
+                    toInvoke = startAction;
+            }
+            toInvoke?.Invoke();
+        }
 
         /// <summary>
-        /// 从 IPC 框架中获取由管理员权限子进程实现的远程服务
+        /// 从 IPC 框架中获取由管理员权限子进程实现的远程服务（首次访问时按需惰性启动）
         /// </summary>
-        public static Task<IPCPlatformService> Instance => tcs.Task;
+        public static Task<IPCPlatformService> Instance
+        {
+            get
+            {
+                Task<IPCPlatformService> task;
+                Action? toInvoke = null;
+                lock (syncRoot)
+                {
+                    task = tcs.Task;
+                    if (!startRequested && !task.IsCompleted)
+                    {
+                        startRequested = true;
+                        toInvoke = starter;
+                    }
+                }
+                toInvoke?.Invoke();
+                return task;
+            }
+        }
 
-        internal static void FailInitialization(Exception exception) => tcs.TrySetException(exception);
+        internal static bool IsCompleted
+        {
+            get
+            {
+                lock (syncRoot)
+                    return tcs.Task.IsCompleted;
+            }
+        }
+
+        internal static bool TryGetCompleted([NotNullWhen(true)] out IPCPlatformService? service)
+        {
+            lock (syncRoot)
+            {
+                if (tcs.Task.IsCompletedSuccessfully)
+                {
+                    service = tcs.Task.Result;
+                    return true;
+                }
+            }
+            service = null;
+            return false;
+        }
+
+        internal static bool IsFaultedOrCanceled
+        {
+            get
+            {
+                lock (syncRoot)
+                    return tcs.Task.IsFaulted || tcs.Task.IsCanceled;
+            }
+        }
+
+        internal static bool ResetIfFailed()
+        {
+            lock (syncRoot)
+            {
+                if (!tcs.Task.IsFaulted && !tcs.Task.IsCanceled)
+                    return false;
+                tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                startRequested = false;
+                return true;
+            }
+        }
+
+        internal static void ResetForTests()
+        {
+            lock (syncRoot)
+            {
+                tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                starter = null;
+                startRequested = false;
+            }
+        }
+
+        internal static void FailInitialization(Exception exception)
+        {
+            TaskCompletionSource<IPCPlatformService> current;
+            lock (syncRoot)
+                current = tcs;
+            current.TrySetException(exception);
+        }
 
         internal static async Task SetIPC(IPCMainProcessService ipc)
         {
+            TaskCompletionSource<IPCPlatformService> current;
+            lock (syncRoot)
+                current = tcs;
             try
             {
                 var iPCPlatformService = await ipc.GetServiceAsync<IPCPlatformService>(moduleName);
                 /*T: */
                 iPCPlatformService.ThrowIsNull();
-                //#if DEBUG
-                //                Task2.InBackground(async () =>
-                //                {
-                //                    while (true)
-                //                    {
-                //                        try
-                //                        {
-                //                            var debugStringIPC = $"Pid: {Environment.ProcessId}, Exe: {Environment.ProcessPath}, Asm: {Assembly.GetAssembly(typeof(IPlatformService))?.FullName}{Environment.NewLine}{iPCPlatformService.GetDebugString()}";
-                //                            Console.WriteLine($"DebugString/IPCPlatformService: {debugStringIPC}");
-                //                        }
-                //                        catch (Exception ex)
-                //                        {
-                //                            Console.WriteLine(ex);
-                //                        }
-                //                        await Task.Delay(500);
-                //                    }
-                //                });
-                //#endif
 #if DEBUG
                 try
                 {
                     string debugStringIPC = null!;
-                    //using (var stream = new MemoryStream("MemoryStream"u8.ToArray()))
-                    //{
-                    debugStringIPC = iPCPlatformService.GetDebugString(/*stream*/);
-                    //}
+                    debugStringIPC = iPCPlatformService.GetDebugString();
                     debugStringIPC = $"Pid: {Environment.ProcessId}, Exe: {Environment.ProcessPath}, Asm: {Assembly.GetAssembly(typeof(IPlatformService))?.FullName}{Environment.NewLine}{debugStringIPC}";
                     Console.WriteLine($"DebugString/IPCPlatformService: {debugStringIPC}");
                 }
                 catch (Exception ex)
                 {
                     Console.WriteLine(ex);
-                    //goto T;
                 }
 #endif
-                tcs.TrySetResult(iPCPlatformService);
+                current.TrySetResult(iPCPlatformService);
             }
             catch (Exception ex)
             {
-                tcs.TrySetException(ex);
+                current.TrySetException(ex);
                 throw;
             }
         }

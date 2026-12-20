@@ -5855,4 +5855,7 @@
   <data name="GameAccelerator_AreaPicker_NoServersHint" xml:space="preserve"><value>该区服将自动分配最优节点，无需手动选择子节点。</value></data>
   <data name="GameAccelerator_AreaSavedToast" xml:space="preserve"><value>已保存加速区服设置</value></data>
   <data name="GameAccelerator_AreaPicker_NoMatch" xml:space="preserve"><value>没有找到匹配的区服或节点</value></data>
+  <data name="Settings_General_SkipUacPrompt" xml:space="preserve"><value>跳过 UAC 提示</value></data>
+  <data name="Settings_General_SkipUacPrompt_Tip" xml:space="preserve"><value>通过计划任务启动，减少 UAC 弹窗提示</value></data>
+  <data name="Settings_General_SkipUacPrompt_Fail" xml:space="preserve"><value>配置跳过 UAC 计划任务失败，请确认当前以管理员权限运行且 Windows 任务计划程序服务正常</value></data>
 </root>

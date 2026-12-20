@@ -21,13 +21,13 @@ partial class WindowsPlatformServiceImpl
         int ecoMode, int memoryPriority, bool restoreDefaults)
     {
         var result = await SetCpuSchedulingAsync(processId, creationTime, priority, affinityMask, ecoMode, memoryPriority, restoreDefaults);
-        var helper = IPlatformService.IPCRoot.Instance;
-        if (result != CpuSchedulingResult.AccessDenied || IsPrivilegedProcess || !helper.IsCompletedSuccessfully)
+        if (result != CpuSchedulingResult.AccessDenied || IsPrivilegedProcess ||
+            !IPlatformService.IPCRoot.TryGetCompleted(out var helper))
             return result;
 
         try
         {
-            return await helper.Result.SetCpuSchedulingAsync(processId, creationTime, priority, affinityMask,
+            return await helper.SetCpuSchedulingAsync(processId, creationTime, priority, affinityMask,
                 ecoMode, memoryPriority, restoreDefaults);
         }
         catch (Exception ex)

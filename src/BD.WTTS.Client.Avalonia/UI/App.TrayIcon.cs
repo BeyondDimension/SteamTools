@@ -42,6 +42,12 @@ partial class App
             {
                 classicDesktopStyleApplicationLifetime.Exit -= OnTrayLifetimeExit;
                 RemoveTrayIcon();
+                if (MainWindow != null)
+                {
+                    classicDesktopStyleApplicationLifetime.MainWindow ??= MainWindow;
+                    if (!MainWindow.IsVisible)
+                        RestoreMainWindow();
+                }
             }
 
             classicDesktopStyleApplicationLifetime.ShutdownMode =

@@ -7680,4 +7680,7 @@ Farming games: {3}</value>
   <data name="GameAccelerator_AreaPicker_NoServersHint" xml:space="preserve"><value>This region automatically assigns the best node.</value></data>
   <data name="GameAccelerator_AreaSavedToast" xml:space="preserve"><value>Acceleration region saved</value></data>
   <data name="GameAccelerator_AreaPicker_NoMatch" xml:space="preserve"><value>No matching regions or nodes</value></data>
+  <data name="Settings_General_SkipUacPrompt" xml:space="preserve"><value>Skip UAC prompt</value></data>
+  <data name="Settings_General_SkipUacPrompt_Tip" xml:space="preserve"><value>Launch via Task Scheduler to skip UAC prompts</value></data>
+  <data name="Settings_General_SkipUacPrompt_Fail" xml:space="preserve"><value>Failed to configure the Skip UAC scheduled task. Ensure Watt Toolkit is running as administrator and Windows Task Scheduler is available.</value></data>
 </root>

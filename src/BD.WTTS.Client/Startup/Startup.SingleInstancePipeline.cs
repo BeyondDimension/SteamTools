@@ -40,22 +40,93 @@ partial class Startup // 本应用程序单例管道
     /// <summary>
     /// 本应用程序单例管道
     /// </summary>
-    sealed class SingleInstancePipeline : IDisposable
+    internal sealed class SingleInstancePipeline : IDisposable
     {
         /// <summary>
         /// 是否是第一个启动的本应用程序
         /// </summary>
         public bool IsFirstSelfApp { get; }
 
+#if WINDOWS
+        Mutex? instanceMutex;
+#endif
+
         public SingleInstancePipeline(Action<string> messageReceived)
         {
+#if WINDOWS
+            IsFirstSelfApp = TryAcquireMainInstanceMutex(out instanceMutex);
+#else
             IsFirstSelfApp = GetIsFirstSelfApp();
+#endif
             if (IsFirstSelfApp)
             {
                 cts = new CancellationTokenSource();
                 _ = RunSingleInstancePipeServerAsync(messageReceived, cts.Token);
             }
         }
+
+#if WINDOWS
+        internal static string GetMutexName(string? pipeName = null)
+            => @"Local\BD_WTTS_SI_" + (pipeName ?? GetPipeName());
+
+        internal static bool TryAcquireMainInstanceMutex(out Mutex? mutex, string? mutexName = null)
+        {
+            var name = mutexName ?? GetMutexName();
+            try
+            {
+                bool createdNew;
+                if (WindowsPlatformServiceImpl.IsPrivilegedProcess)
+                {
+                    var sid = new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null);
+                    var security = new MutexSecurity();
+                    security.AddAccessRule(new MutexAccessRule(
+                        sid,
+                        MutexRights.Synchronize | MutexRights.Modify,
+                        AccessControlType.Allow));
+                    mutex = MutexAcl.Create(initiallyOwned: false, name, out createdNew, security);
+                }
+                else
+                {
+                    mutex = new Mutex(initiallyOwned: false, name, out createdNew);
+                }
+
+                if (createdNew)
+                    return true;
+
+                mutex.Dispose();
+                mutex = null;
+                return false;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // 高权限主进程已持有该互斥量
+                mutex = null;
+                return false;
+            }
+        }
+
+        internal static bool IsMainInstanceMutexHeld(string? mutexName = null)
+        {
+            var name = mutexName ?? GetMutexName();
+            try
+            {
+                if (Mutex.TryOpenExisting(name, out var existing))
+                {
+                    existing.Dispose();
+                    return true;
+                }
+                return false;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+#endif
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static bool GetIsFirstSelfApp()
@@ -197,10 +268,30 @@ partial class Startup // 本应用程序单例管道
         }
 
         /// <summary>
+        /// 若已有同路径主进程实例在运行，直接发送消息唤醒/控制它，无需再次提权或初始化进程。
+        /// </summary>
+        public static bool TryForwardToRunningInstance(string value)
+        {
+#if WINDOWS
+            // 使用命名互斥量 O(1) 判断真实 UI 主进程是否存活，避免枚举进程表或误判正在退出的提权引导进程/-clt 子进程。
+            if (!IsMainInstanceMutexHeld())
+                return false;
+
+            return SendMessage(value, timeoutMs: 1500);
+#else
+            if (GetIsFirstSelfApp())
+                return false;
+
+            return SendMessage(value);
+#endif
+        }
+
+        /// <summary>
         /// 给主进程发送消息
         /// </summary>
         /// <param name="value"></param>
-        public static bool SendMessage(string value)
+        /// <param name="timeoutMs"></param>
+        public static bool SendMessage(string value, int timeoutMs = 2000)
         {
             var name = GetPipeName();
             try
@@ -208,7 +299,7 @@ partial class Startup // 本应用程序单例管道
                 using var pipeClient = new NamedPipeClientStream(".", name,
                     PipeDirection.Out, PipeOptions.None,
                     TokenImpersonationLevel.Impersonation);
-                pipeClient.Connect(TimeSpan.FromSeconds(7.7D));
+                pipeClient.Connect(timeoutMs);
                 using StreamWriter sw = new StreamWriter(pipeClient);
                 sw.WriteLine(value);
                 return true;
@@ -225,6 +316,10 @@ partial class Startup // 本应用程序单例管道
         {
             using var source = Interlocked.Exchange(ref cts, null);
             source?.Cancel();
+#if WINDOWS
+            var mutex = Interlocked.Exchange(ref instanceMutex, null);
+            mutex?.Dispose();
+#endif
         }
     }
 }

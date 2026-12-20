@@ -15,6 +15,10 @@
 		<OptimizationPreference Condition="'$(OptimizationPreference)' == ''">Size</OptimizationPreference>
 		<IlcFoldIdenticalMethodBodies Condition="'$(IlcFoldIdenticalMethodBodies)' == '' AND '$(RuntimeIdentifier)' == 'win-x64' AND '$(OptimizationPreference)' == 'Size'">true</IlcFoldIdenticalMethodBodies>
 		<InvariantGlobalization>false</InvariantGlobalization>
+		<UseSystemResourceKeys>true</UseSystemResourceKeys>
+		<HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+		<MetricsSupport>false</MetricsSupport>
+		<XmlResolverIsNetworkingEnabledByDefault>false</XmlResolverIsNetworkingEnabledByDefault>
 	</PropertyGroup>
 
     <PropertyGroup Condition="'$(Configuration)' == 'Release' AND '$(WttsNativeAot)' != 'true' AND $(RuntimeIdentifier.StartsWith('win-'))">

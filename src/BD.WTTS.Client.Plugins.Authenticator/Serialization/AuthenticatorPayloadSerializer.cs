@@ -11,11 +11,12 @@ internal static class AuthenticatorPayloadSerializer
 {
     // Retain the existing MessagePack union IDs, map keys and LZ4 envelope.
     // Explicit resolvers keep vault I/O independent of runtime-generated formatters.
-    static readonly MessagePackSerializerOptions options = Serializable.lz4Options
-        .WithSecurity(MessagePackSecurity.UntrustedData)
-        .WithResolver(CompositeResolver.Create(
+    static readonly MessagePackSerializerOptions options = new MessagePackSerializerOptions(
+        CompositeResolver.Create(
             [new MessagePack.Formatters.ArrayFormatter<AccountPlatformAuthenticator>(), new MessagePack.Formatters.ListFormatter<AccountPlatformAuthenticator>()],
-            [WinAuthMessagePackResolver.Instance, AuthenticatorVaultResolver.Instance, BuiltinResolver.Instance]));
+            [WinAuthMessagePackResolver.Instance, AuthenticatorVaultResolver.Instance, BuiltinResolver.Instance]))
+        .WithCompression(MessagePackCompression.Lz4BlockArray)
+        .WithSecurity(MessagePackSecurity.UntrustedData);
 
     static AuthenticatorPayloadSerializer()
     {

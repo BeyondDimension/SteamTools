@@ -36,6 +36,11 @@ public partial interface IGeneralSettings
     bool AutoRunOnStartup { get; set; }
 
     /// <summary>
+    /// 通过 Windows 计划任务跳过 UAC 提示
+    /// </summary>
+    bool SkipUacPrompt { get; set; }
+
+    /// <summary>
     /// 启动时最小化
     /// </summary>
     bool MinimizeOnStartup { get; set; }
@@ -153,6 +158,11 @@ public partial interface IGeneralSettings
     /// 开机自启动的默认值
     /// </summary>
     const bool DefaultAutoRunOnStartup = false;
+
+    /// <summary>
+    /// 通过 Windows 计划任务跳过 UAC 提示的默认值
+    /// </summary>
+    const bool DefaultSkipUacPrompt = false;
 
     /// <summary>
     /// 启动时最小化的默认值

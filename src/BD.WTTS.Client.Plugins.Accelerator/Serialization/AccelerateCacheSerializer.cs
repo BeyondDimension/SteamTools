@@ -8,7 +8,7 @@ namespace BD.WTTS.Serialization;
 internal static class AccelerateCacheSerializer
 {
     // Keep the existing MessagePack/LZ4 cache wire format without constructing collection formatters at runtime.
-    static readonly MessagePackSerializerOptions options = System.Serializable.lz4Options.WithResolver(
+    static readonly MessagePackSerializerOptions options = new MessagePackSerializerOptions(
         CompositeResolver.Create(
             new IMessagePackFormatter[]
             {
@@ -18,7 +18,8 @@ internal static class AccelerateCacheSerializer
                 new MessagePack.Formatters.ListFormatter<AccelerateProjectGroupDTO>(),
                 new MessagePack.Formatters.ListFormatter<AccelerateProjectDTO>(),
             },
-            new IFormatterResolver[] { BuiltinResolver.Instance }));
+            new IFormatterResolver[] { BuiltinResolver.Instance }))
+        .WithCompression(MessagePackCompression.Lz4BlockArray);
 
     internal static void Serialize(Stream stream, IReadOnlyList<AccelerateProjectGroupDTO> groups)
         => MessagePackSerializer.Serialize(stream, groups, options);

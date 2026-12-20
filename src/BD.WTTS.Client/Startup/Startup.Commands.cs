@@ -11,6 +11,27 @@ partial class Startup // 自定义控制台命令参数
 {
 #if (WINDOWS || MACCATALYST || MACOS || LINUX) && !(IOS || ANDROID)
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    bool TryDispatchFastPathCommand(string[] args)
+    {
+        if (args is [command_main])
+        {
+            var url = pendingProtocolUrl;
+            RunUIApplication(sendMessage: string.IsNullOrWhiteSpace(url) ? null : () => url);
+            return true;
+        }
+        if (args is ["c"] or ["c", "-silence"] or ["c", "-steamrun"])
+        {
+            IsMinimize = args.Length == 2 && args[1] == "-silence";
+            IsSteamRun = args.Length == 2 && args[1] == "-steamrun";
+            IsMainProcess = true;
+            IsConsoleLineToolProcess = false;
+            RunUIApplication();
+            return true;
+        }
+        return false;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     void ConfigureCommands(RootCommand rootCommand, string[] args)
     {
         // Normal launches only need their own command. Keep the complete tree for help,
@@ -125,6 +146,10 @@ partial class Startup // 自定义控制台命令参数
 #if WINDOWS
                 if (!WindowsPlatformServiceImpl.IsPrivilegedProcess)
                 {
+                    if (!launchedBySkipUac && !DesktopBridge.IsRunningAsUwp &&
+                        ScheduledTaskServiceImpl.TryRunSkipUac(Constants.HARDCODED_APP_NAME, [clt_, "steam", "-account", account]))
+                        return;
+
                     // 优先尝试管理员权限执行；Store (MSIX) 下若无法直接提权则回退当前进程直接切换
                     var quotedAccount = account.Any(char.IsWhiteSpace) || account.Contains('"')
                         ? $"\"{account.Replace("\"", "\\\"")}\""

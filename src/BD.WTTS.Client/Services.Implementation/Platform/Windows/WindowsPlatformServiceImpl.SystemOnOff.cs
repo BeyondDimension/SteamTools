@@ -68,6 +68,30 @@ partial class WindowsPlatformServiceImpl
         }
     }
 
+    public async Task<bool> SetSkipUacAsync(bool isEnabled, string name)
+    {
+        if (DesktopBridge.IsRunningAsUwp)
+            return false;
+
+        if (IsPrivilegedProcess)
+        {
+            var scheduledTaskService = IScheduledTaskService.Instance;
+            scheduledTaskService.ThrowIsNull();
+            return scheduledTaskService.SetSkipUac(isEnabled, name);
+        }
+
+        try
+        {
+            var ipc = await IPlatformService.IPCRoot.Instance;
+            return ipc.SetSkipUac(isEnabled, name);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(TAG, ex, "SetSkipUacAsync IPC fail, isEnabled: {0}, name: {1}.", isEnabled, name);
+            return false;
+        }
+    }
+
     #region System Boot
 
     /// <summary>

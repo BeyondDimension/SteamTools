@@ -62,6 +62,9 @@ public partial interface IApplication
     /// <inheritdoc cref="IPlatformService.SetBootAutoStart(bool, string)"/>
     static void SetBootAutoStart(bool isAutoStart) => IPlatformService.Instance.SetBootAutoStart(isAutoStart, Constants.HARDCODED_APP_NAME);
 
+    /// <inheritdoc cref="IPlatformService.SetSkipUacAsync(bool, string)"/>
+    static Task<bool> SetSkipUacAsync(bool isEnabled) => IPlatformService.Instance.SetSkipUacAsync(isEnabled, Constants.HARDCODED_APP_NAME);
+
     private static readonly Lazy<ClientPlatform> clientPlatform = new(() =>
     {
         var platform = DeviceInfo2.Platform();

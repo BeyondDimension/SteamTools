@@ -31,6 +31,18 @@
             </spp:OptionsDisplayItem.ActionButton>
         </spp:OptionsDisplayItem>
 
+        <spp:OptionsDisplayItem
+            Description="{x:Static spp:Strings.Settings_General_SkipUacPrompt_Tip}"
+            Header="{x:Static spp:Strings.Settings_General_SkipUacPrompt}"
+            IsVisible="{spp:OnPlatform WindowsNonDesktopBridge}">
+            <spp:OptionsDisplayItem.Icon>
+                <ui:FAFontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xEA18;" />
+            </spp:OptionsDisplayItem.Icon>
+            <spp:OptionsDisplayItem.ActionButton>
+                <ToggleSwitch Classes="LeftContent" IsChecked="{Binding Source={x:Static ms:GeneralSettings.SkipUacPrompt}, Path=Value, Mode=TwoWay}" />
+            </spp:OptionsDisplayItem.ActionButton>
+        </spp:OptionsDisplayItem>
+
         <spp:OptionsDisplayItem Description="{x:Static spp:Strings.Settings_StartupNoShowMainWindow}" Header="{x:Static spp:Strings.Settings_General_RuningMinimize}">
             <spp:OptionsDisplayItem.Icon>
                 <ui:FAFontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xEA6C;" />
