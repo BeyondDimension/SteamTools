@@ -1,4 +1,5 @@
 // ReSharper disable once CheckNamespace
+using System.Net.Sockets;
 using BD.WTTS.Helpers;
 using BD.WTTS.Services.Implementation;
 
@@ -100,11 +101,34 @@ partial class ProxyService
             isProxyGOG = ProxySettings.IsProxyGOG.Value;
         }
 #endif
-        // macOS\Linux 上目前因权限问题仅支持 0.0.0.0(IPAddress.Any)
+        // macOS/Linux：用户可能显式选择回环地址（避免把反代暴露到局域网）。
+        // 只有在当前进程确实无权绑定低端口时才回退到 0.0.0.0，
+        // 否则无条件下拉会导致「用户选 127.0.0.1，实际仍监听 0.0.0.0」。
         if ((OperatingSystem.IsMacOS() || OperatingSystem.IsLinux())
-            && IPAddress.IsLoopback(proxyIp_.Value))
+            && IPAddress.IsLoopback(proxyIp_.Value)
+            && !CanBindTcpPort(proxyIp_.Value, httpsPort))
         {
             SetProxyIp(IPAddress.Any);
+        }
+
+        // 探测当前进程能否在指定地址/端口上监听（低端口无权限时会抛 AccessDenied）
+        static bool CanBindTcpPort(IPAddress ip, ushort port)
+        {
+            try
+            {
+                var listener = new TcpListener(ip, port);
+                listener.Start();
+                listener.Stop();
+                return true;
+            }
+            catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AccessDenied)
+            {
+                return false;
+            }
+            catch (SocketException)
+            {
+                return true;
+            }
         }
 
         //reverseProxyService.HostProxyPortId = ProxySettings.HostProxyPortId;
