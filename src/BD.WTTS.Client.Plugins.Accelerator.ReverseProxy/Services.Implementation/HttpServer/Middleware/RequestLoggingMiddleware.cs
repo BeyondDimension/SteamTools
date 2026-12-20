@@ -10,6 +10,17 @@ namespace BD.WTTS.Services.Implementation;
 /// </summary>
 sealed class RequestLoggingMiddleware
 {
+    static readonly Action<ILogger, string, string, string, string, int, double, Exception?> logCompleted =
+        LoggerMessage.Define<string, string, string, string, int, double>(
+            RequestLogLevel.Information,
+            new EventId(1, nameof(logCompleted)),
+            "{Method} {Scheme}://{Host}{Path} responded {StatusCode} in {ElapsedMs} ms");
+    static readonly Action<ILogger, string, string, string, string, int, double, Exception?> logError =
+        LoggerMessage.Define<string, string, string, string, int, double>(
+            RequestLogLevel.Error,
+            new EventId(2, nameof(logError)),
+            "{Method} {Scheme}://{Host}{Path} responded {StatusCode} in {ElapsedMs} ms");
+
     readonly ILogger<RequestLoggingMiddleware> logger;
 
     public RequestLoggingMiddleware(ILogger<RequestLoggingMiddleware> logger)
@@ -45,19 +56,24 @@ sealed class RequestLoggingMiddleware
         var request = context.Request;
         var response = context.Response;
         var exception = context.GetForwarderErrorFeature()?.Exception;
+        var method = request.Method;
+        var scheme = request.Scheme;
+        var host = request.Host.Value ?? string.Empty;
+        var path = request.Path.Value ?? string.Empty;
         if (exception == null)
         {
             if (logger.IsEnabled(RequestLogLevel.Information))
-                logger.LogInformation($"{request.Method} {request.Scheme}://{request.Host}{request.Path} responded {response.StatusCode} in {elapsed} ms");
+                logCompleted(logger, method, scheme, host, path, response.StatusCode, elapsed, null);
         }
         else if (IsError(exception))
         {
             if (logger.IsEnabled(RequestLogLevel.Error))
-                logger.LogError($"{request.Method} {request.Scheme}://{request.Host}{request.Path} responded {response.StatusCode} in {elapsed} ms{Environment.NewLine}{exception}");
+                logError(logger, method, scheme, host, path, response.StatusCode, elapsed, exception);
         }
         else if (logger.IsEnabled(RequestLogLevel.Warning))
         {
-            logger.LogWarning($"{request.Method} {request.Scheme}://{request.Host}{request.Path} responded {response.StatusCode} in {elapsed} ms{Environment.NewLine}{GetMessage(exception)}");
+            logger.LogWarning("{Method} {Scheme}://{Host}{Path} responded {StatusCode} in {ElapsedMs} ms{NewLine}{Message}",
+                method, scheme, host, path, response.StatusCode, elapsed, Environment.NewLine, GetMessage(exception));
         }
     }
 

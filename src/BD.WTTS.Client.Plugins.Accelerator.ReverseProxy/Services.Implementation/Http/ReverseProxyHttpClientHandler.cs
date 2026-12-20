@@ -108,17 +108,18 @@ sealed partial class ReverseProxyHttpClientHandler : DelegatingHandler
             timeout.CancelAfter(connectTimeout);
             await socket.ConnectAsync(proxyEndPoint, timeout.Token);
 
-            var stream = new NetworkStream(socket, ownsSocket: true);
+            var networkStream = new NetworkStream(socket, ownsSocket: true);
+            Stream stream = networkStream;
             switch (DetermineProxyType(proxyUri))
             {
                 case ExternalProxyType.Http:
-                    await ConnectHttpProxy(stream, context, timeout.Token);
+                    stream = await ConnectHttpProxyAsync(networkStream, context, timeout.Token);
                     break;
                 case ExternalProxyType.Socks4:
-                    await ConnectSocks4Proxy(stream, context, timeout.Token);
+                    await ConnectSocks4Proxy(networkStream, context, timeout.Token);
                     break;
                 case ExternalProxyType.Socks5:
-                    await ConnectSocks5Proxy(stream, context, timeout.Token);
+                    await ConnectSocks5Proxy(networkStream, context, timeout.Token);
                     break;
             }
 
@@ -138,7 +139,7 @@ sealed partial class ReverseProxyHttpClientHandler : DelegatingHandler
         _ => ExternalProxyType.Http,
     };
 
-    private async Task ConnectHttpProxy(NetworkStream stream, SocketsHttpConnectionContext context, CancellationToken cancellationToken)
+    private async Task<Stream> ConnectHttpProxyAsync(Stream stream, SocketsHttpConnectionContext context, CancellationToken cancellationToken)
     {
         var credentials = webProxy.Credentials as NetworkCredential;
         var authHeader = credentials != null
@@ -157,33 +158,131 @@ sealed partial class ReverseProxyHttpClientHandler : DelegatingHandler
 
         // Do not consume tunnel bytes past the CONNECT response headers.
         const int maxHeaderLength = 8192;
-        var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(maxHeaderLength);
+        var buffer = ArrayPool<byte>.Shared.Rent(maxHeaderLength);
         try
         {
             var length = 0;
-            var headersComplete = false;
             while (length < maxHeaderLength)
             {
-                await stream.ReadExactlyAsync(buffer.AsMemory(length, 1), cancellationToken);
-                length++;
-                if (length >= 4 && buffer[length - 4] == '\r' && buffer[length - 3] == '\n' &&
-                    buffer[length - 2] == '\r' && buffer[length - 1] == '\n')
-                {
-                    headersComplete = true;
+                var read = await stream.ReadAsync(buffer.AsMemory(length, maxHeaderLength - length), cancellationToken);
+                if (read == 0)
                     break;
+                length += read;
+                // 头标记最多只会跨越本次读取前的最后 3 个字节。避免在碎片化响应下重复扫描整个缓冲区。
+                var searchStart = Math.Max(0, length - read - 3);
+                var headerEnd = buffer.AsSpan(searchStart, length - searchStart).IndexOf("\r\n\r\n"u8);
+                if (headerEnd >= 0)
+                {
+                    headerEnd += searchStart + 4;
+                    var statusLineLength = buffer.AsSpan(0, headerEnd).IndexOf((byte)'\n');
+                    if (statusLineLength < 0)
+                        statusLineLength = headerEnd;
+                    var statusLine = Encoding.ASCII.GetString(buffer, 0, statusLineLength).TrimEnd('\r');
+                    var status = statusLine.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
+                    if (status.Length < 2 || !status[0].StartsWith("HTTP/1.", StringComparison.Ordinal) || status[1] != "200")
+                        throw new IOException($"Proxy connection failed: {statusLine}");
+
+                    var extraLength = length - headerEnd;
+                    if (extraLength == 0)
+                        return stream;
+
+                    var prefix = ArrayPool<byte>.Shared.Rent(extraLength);
+                    buffer.AsSpan(headerEnd, extraLength).CopyTo(prefix);
+                    return new PrefixStream(stream, prefix, extraLength);
                 }
             }
-            var statusLineLength = buffer.AsSpan(0, length).IndexOf((byte)'\n');
-            if (statusLineLength < 0)
-                statusLineLength = length;
-            var statusLine = Encoding.ASCII.GetString(buffer, 0, statusLineLength).TrimEnd('\r');
-            var status = statusLine.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
-            if (!headersComplete || status.Length < 2 || !status[0].StartsWith("HTTP/1.", StringComparison.Ordinal) || status[1] != "200")
-                throw new IOException($"Proxy connection failed: {statusLine}");
+
+            var incompleteStatusLineLength = buffer.AsSpan(0, length).IndexOf((byte)'\n');
+            if (incompleteStatusLineLength < 0)
+                incompleteStatusLineLength = length;
+            var incompleteStatusLine = Encoding.ASCII.GetString(buffer, 0, incompleteStatusLineLength).TrimEnd('\r');
+            throw new IOException($"Proxy connection failed: {incompleteStatusLine}");
         }
         finally
         {
-            System.Buffers.ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
+            ArrayPool<byte>.Shared.Return(buffer, clearArray: false);
+        }
+    }
+
+    /// <summary>
+    /// 保留 CONNECT 响应后跟随的隧道数据。批量读取响应头时，底层流可能会一起返回这些字节。
+    /// </summary>
+    sealed class PrefixStream(Stream inner, byte[] prefix, int prefixLength) : DelegatingStream(inner)
+    {
+        int prefixOffset;
+        byte[]? rentedPrefix = prefix;
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            ArgumentNullException.ThrowIfNull(buffer);
+            return Read(buffer.AsSpan(offset, count));
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            var prefix = rentedPrefix;
+            if (prefix != null && prefixOffset < prefixLength)
+            {
+                var count = Math.Min(buffer.Length, prefixLength - prefixOffset);
+                prefix.AsSpan(prefixOffset, count).CopyTo(buffer);
+                prefixOffset += count;
+                ReturnPrefixIfConsumed(prefix);
+                return count;
+            }
+            return base.Read(buffer);
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var prefix = rentedPrefix;
+            if (prefix != null && prefixOffset < prefixLength)
+            {
+                var count = Math.Min(buffer.Length, prefixLength - prefixOffset);
+                prefix.AsMemory(prefixOffset, count).CopyTo(buffer);
+                prefixOffset += count;
+                ReturnPrefixIfConsumed(prefix);
+                return ValueTask.FromResult(count);
+            }
+            return base.ReadAsync(buffer, cancellationToken);
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(buffer);
+            return ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                if (rentedPrefix is { } prefix)
+                {
+                    rentedPrefix = null;
+                    ArrayPool<byte>.Shared.Return(prefix, clearArray: false);
+                }
+                Inner.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        public override ValueTask DisposeAsync()
+        {
+            if (rentedPrefix is { } prefix)
+            {
+                rentedPrefix = null;
+                ArrayPool<byte>.Shared.Return(prefix, clearArray: false);
+            }
+            GC.SuppressFinalize(this);
+            return Inner.DisposeAsync();
+        }
+
+        void ReturnPrefixIfConsumed(byte[] prefix)
+        {
+            if (prefixOffset < prefixLength)
+                return;
+            rentedPrefix = null;
+            ArrayPool<byte>.Shared.Return(prefix, clearArray: false);
         }
     }
 
@@ -429,22 +528,34 @@ sealed partial class ReverseProxyHttpClientHandler : DelegatingHandler
         }
         else
         {
+            // 最常见的路径只有系统 DNS。保留它的零集合分配特性，额外候选源存在时才去重。
+            if (domainConfig.IPAddress == null && domainConfig.ForwardDestination == null)
+            {
+                await foreach (var item in domainResolver.ResolveAsync(dnsEndPoint, cancellationToken))
+                    yield return new IPEndPoint(item, dnsEndPoint.Port);
+                yield break;
+            }
+
+            var seen = new HashSet<IPAddress>();
             if (domainConfig.IPAddress != null)
             {
-                yield return new IPEndPoint(domainConfig.IPAddress, dnsEndPoint.Port);
+                if (seen.Add(domainConfig.IPAddress))
+                    yield return new IPEndPoint(domainConfig.IPAddress, dnsEndPoint.Port);
             }
 
             if (domainConfig.ForwardDestination != null)
             {
                 await foreach (var item in domainResolver.ResolveAsync(new DnsEndPoint(domainConfig.ForwardDestination, dnsEndPoint.Port), cancellationToken))
                 {
-                    yield return new IPEndPoint(item, dnsEndPoint.Port);
+                    if (seen.Add(item))
+                        yield return new IPEndPoint(item, dnsEndPoint.Port);
                 }
             }
 
             await foreach (var item in domainResolver.ResolveAsync(dnsEndPoint, cancellationToken))
             {
-                yield return new IPEndPoint(item, dnsEndPoint.Port);
+                if (seen.Add(item))
+                    yield return new IPEndPoint(item, dnsEndPoint.Port);
             }
         }
     }

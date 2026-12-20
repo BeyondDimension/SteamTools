@@ -97,7 +97,11 @@ public static class KestrelServerOptionsExtensions
     public static void ListenHttpReverseProxy(this KestrelServerOptions options)
     {
         var httpPort = IReverseProxyConfig.HttpPort;
-        options.Listen(IReverseProxyService.Constants.Instance.ProxyIp, httpPort);
+        options.Listen(IReverseProxyService.Constants.Instance.ProxyIp, httpPort, listen =>
+        {
+            // 明确开启 h2c，避免无 TLS 的反代监听器退回到仅 HTTP/1.1 的默认值。
+            listen.Protocols = HttpProtocols.Http1AndHttp2;
+        });
 
         var logger = options.GetLogger();
         logger.LogInformation(

@@ -8,7 +8,8 @@ sealed partial class ReverseProxyHttpClientHandler
 {
     // 与 TCP 共用加速规则和生命周期，按最终 authority 隔离 QUIC 连接及探测结果。
     static readonly HttpRequestOptionsKey<IPEndPoint> quicFallbackEndPoint = new(nameof(quicFallbackEndPoint));
-    readonly Dictionary<string, Http3Route> http3Routes = new();
+    const int maxHttp3Routes = 128;
+    readonly Dictionary<string, Http3Route> http3Routes = new(StringComparer.OrdinalIgnoreCase);
 
     async ValueTask<HttpResponseMessage?> TrySendHttp3Async(
         HttpRequestMessage request, Uri uri, CancellationToken cancellationToken)
@@ -23,12 +24,15 @@ sealed partial class ReverseProxyHttpClientHandler
         var safeToRetry = request.Content == null && (request.Method == HttpMethod.Get || request.Method == HttpMethod.Head);
         Http3Route? route;
         IPEndPoint? endpoint;
+        Http3Route? evicted = null;
         lock (http3Routes)
         {
             if (!http3Routes.TryGetValue(uri.Authority, out route))
             {
                 // 冷启动只允许一个无正文的读请求探测。其他请求直接走 TCP，避免阻塞或重放 POST。
                 if (!required && (!safeToRetry || request.Version.Major < 3))
+                    return null;
+                if (http3Routes.Count >= maxHttp3Routes && !TryEvictRoute(out evicted))
                     return null;
                 http3Routes.Add(uri.Authority, route = new Http3Route());
             }
@@ -37,8 +41,10 @@ sealed partial class ReverseProxyHttpClientHandler
                 // 同一连接池内有探测正在进行或已经失败。
                 return null;
             }
+            route.Acquire();
             endpoint = route.EndPoint;
         }
+        evicted?.Dispose();
 
         var probe = !required && endpoint == null;
         var version = request.Version;
@@ -79,7 +85,26 @@ sealed partial class ReverseProxyHttpClientHandler
             request.RequestUri = uri;
             request.Version = version;
             request.VersionPolicy = policy;
+            lock (http3Routes)
+                route.Release();
         }
+    }
+
+    bool TryEvictRoute(out Http3Route? evicted)
+    {
+        evicted = null;
+        string? evictedAuthority = null;
+        foreach (var (authority, route) in http3Routes)
+        {
+            // 只有没有建立成功连接的失败路由可以立即淘汰。成功路由可能仍在向调用方流式返回响应体。
+            if (route.Active != 0 || route.EndPoint != null ||
+                (evicted != null && route.LastUsed >= evicted.LastUsed))
+                continue;
+            evicted = route;
+            evictedAuthority = authority;
+        }
+
+        return evictedAuthority != null && http3Routes.Remove(evictedAuthority);
     }
 
     // SocketsHttpHandler 会缓存 Alt-Svc 并在重连时优先使用它，即使请求指定了 HTTP/3 Exact。
@@ -127,6 +152,8 @@ sealed partial class ReverseProxyHttpClientHandler
         volatile bool receivedCertificate;
         public IPEndPoint? EndPoint { get; set; }
         public bool Retired { get; set; }
+        public int Active { get; private set; }
+        public long LastUsed { get; private set; }
 
         public Http3Route()
         {
@@ -141,7 +168,16 @@ sealed partial class ReverseProxyHttpClientHandler
                 return errors == SslPolicyErrors.None;
             };
             client = new HttpMessageInvoker(handler);
+            LastUsed = Environment.TickCount64;
         }
+
+        public void Acquire()
+        {
+            Active++;
+            LastUsed = Environment.TickCount64;
+        }
+
+        public void Release() => Active--;
 
         public bool IsConnectionFailure(Exception error) => error switch
         {

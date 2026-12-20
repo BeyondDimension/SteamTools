@@ -122,6 +122,32 @@ public sealed class AcceleratorProxyHandshakeTest
     }
 
     [Test]
+    public async Task HttpConnectPreservesDataCoalescedAfterResponseHeaders()
+    {
+        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var proxyPort = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var server = Task.Run(async () =>
+        {
+            using var socket = await listener.AcceptTcpClientAsync(cancel.Token);
+            using var stream = socket.GetStream();
+            await ReadHeadersAsync(stream, cancel.Token);
+            await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 200 Connection Established\r\n\r\n" +
+                "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK"), cancel.Token);
+            await ReadHeadersAsync(stream, cancel.Token);
+        }, cancel.Token);
+        var proxy = new WebProxy($"http://127.0.0.1:{proxyPort}");
+        using var client = new HttpClient(new ReverseProxyHttpClientHandler(
+            new DomainConfig(), new Mock<IDomainResolver>().Object, proxy));
+
+        var result = await client.GetStringAsync("http://example.test/", cancel.Token);
+
+        Assert.That(result, Is.EqualTo("OK"));
+        await server;
+    }
+
+    [Test]
     public async Task HttpOnPort443StaysPlaintextInsideConnectTunnel()
     {
         await RunProxyAsync("http", "http://example.test:443/", async (stream, token) =>
