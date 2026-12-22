@@ -12,6 +12,10 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<InternalsVisibleTo Include="BD.WTTS.UnitTest" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<AvaloniaResource Include="UI\Assets\Platforms.json" />
 		<AvaloniaResource Include="UI\Assets\userswitcher.ico" />
 	</ItemGroup>

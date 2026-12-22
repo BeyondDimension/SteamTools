@@ -50,11 +50,19 @@ public static class JTokenHelper
     }
 
     /// <summary>
-    /// 将JToken保存到文件中，带缩进或不带缩进（默认情况下无缩进）
+    /// 将JToken保存到文件中，带缩进或不带缩进（默认情况下带缩进）
     /// </summary>
     public static void SaveJsonFile(string path, JToken jo, bool formatted = true)
     {
-        File.WriteAllText(path, jo.ToString(formatted ? Formatting.Indented : Formatting.None));
+        var dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
+        using var sw = new StringWriter();
+        using (var writer = new JsonTextWriter(sw) { Formatting = formatted ? Formatting.Indented : Formatting.None })
+        {
+            jo.WriteTo(writer);
+        }
+        File.WriteAllText(path, sw.ToString());
     }
 
     /// <summary>

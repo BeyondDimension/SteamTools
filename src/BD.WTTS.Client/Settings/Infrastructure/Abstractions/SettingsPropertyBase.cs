@@ -21,57 +21,6 @@ public abstract class SettingsPropertyBase
     {
         internal static readonly object Instance = new();
     }
-
-    static readonly Dictionary<Type, List<string>> SettingsProperties = new();
-    static readonly Dictionary<(Type SettingsType, string PropertyName), bool?> SaveNameStatus = new();
-    static readonly object settingsStateLock = new();
-
-    protected internal static void SetProperties(Type settingsType, string propertyName)
-    {
-        lock (settingsStateLock)
-        {
-            if (SettingsProperties.TryGetValue(settingsType, out var propertyNames))
-                propertyNames.Add(propertyName);
-            else
-                SettingsProperties[settingsType] = new() { propertyName };
-            SaveNameStatus.TryAdd((settingsType, propertyName), null);
-        }
-    }
-
-    protected internal static bool CanOnChange<TSettings>(TSettings settings, string propertyName) where TSettings : new()
-    {
-        var settingsType = typeof(TSettings);
-#if DEBUG
-        switch (propertyName)
-        {
-            case "WindowSizePositions":
-                break;
-        }
-#endif
-        lock (settingsStateLock)
-        {
-            var key = (settingsType, propertyName);
-            if (SaveNameStatus.TryGetValue(key, out var saveStatus) && saveStatus.HasValue)
-            {
-                // 保存后可能收到两次文件监听事件。
-                SaveNameStatus[key] = saveStatus.Value ? false : null;
-                return false;
-            }
-            return true;
-        }
-    }
-
-    internal static void SetSaveStatus(Type settingsType)
-    {
-        lock (settingsStateLock)
-        {
-            if (SettingsProperties.TryGetValue(settingsType, out var propertyNames))
-            {
-                foreach (string item in propertyNames)
-                    SaveNameStatus[(settingsType, item)] = true;
-            }
-        }
-    }
 }
 
 [DebuggerDisplay("Value={value}, ModelValue={ModelValue}, ModelValueIsNull={ModelValueIsNull}, Default={Default}, PropertyName={PropertyName}, AutoSave={AutoSave}")]

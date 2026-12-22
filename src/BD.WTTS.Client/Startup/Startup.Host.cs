@@ -45,6 +45,13 @@ partial class Startup // 配置 Host
         WatchTrace.Record("AppServicesLevel.HasFlag");
 #endif
 
+        // Forward a second launch before loading settings and constructing plugins.
+        if (IsMainProcess && !InitSingleInstancePipeline(sendMessage))
+            return;
+#if STARTUP_WATCH_TRACE || DEBUG
+        WatchTrace.Record("InitSingleInstancePipeline");
+#endif
+
         var directoryExists = ISettings.DirectoryExists();
 
         #region 初始化通用【配置/设置】 GeneralSettings
@@ -57,8 +64,7 @@ partial class Startup // 配置 Host
         // Apply the saved culture before plugins and view models capture localized text.
         if (ISettings<UISettings_>.Load(directoryExists, out var @delegate1, out var uiSettings))
             InvalidConfigurationFileNames.Add(UISettings_.Name);
-        else
-            @delegate += @delegate1;
+        @delegate += @delegate1;
         ResourceService.InitializeLanguage(uiSettings?.CurrentValue.Language);
 
 #if (WINDOWS || MACCATALYST || MACOS || LINUX) && !(IOS || ANDROID)
@@ -121,17 +127,10 @@ partial class Startup // 配置 Host
         }
 #endif
 
+#if WINDOWS
         if (IsMainProcess)
-        {
-            if (!InitSingleInstancePipeline(sendMessage))
-            {
-                return;
-            }
-            singleInstancePipeline.ThrowIsNull().MessageReceived += OnMessageReceived;
-#if STARTUP_WATCH_TRACE || DEBUG
-            WatchTrace.Record("InitSingleInstancePipeline");
+            WindowsPlatformServiceImpl.EnsureCustomUrlSchemeProtocol(DesktopBridge.IsRunningAsUwp);
 #endif
-        }
 
         if (HasHttpClientFactory || HasHttpProxy)
         {
@@ -191,8 +190,7 @@ partial class Startup // 配置 Host
 
         if (ISettings<SteamSettings_>.Load(directoryExists, out var @delegate2))
             InvalidConfigurationFileNames.Add(SteamSettings_.Name);
-        else
-            @delegate += @delegate2;
+        @delegate += @delegate2;
 
         if (TryGetPlugins(out var plugins_cfg))
         {
@@ -244,35 +242,33 @@ partial class Startup // 配置 Host
 
     async void OnMessageReceived(string value)
     {
+        var app = await UIApplicationTCS.Task.ConfigureAwait(false);
         if (!string.IsNullOrEmpty(value))
         {
             switch (value)
             {
                 case key_shutdown:
-                    var app = await UIApplicationTCS.Task;
                     app.Shutdown();
                     return;
                 case key_show:
-                    try
+                    break;
+                default:
+                    if (value.StartsWith(Constants.UrlSchemes.Login, StringComparison.OrdinalIgnoreCase))
                     {
-                        MainThread2.BeginInvokeOnMainThread(() =>
+                        var token = value[Constants.UrlSchemes.Login.Length..].Trim().TrimEnd('/');
+                        if (!string.IsNullOrWhiteSpace(token))
                         {
                             try
                             {
-                                IApplication.Instance.RestoreMainWindow();
+                                await ThirdPartyLoginHelper.LoginForStr(token);
                             }
-                            catch
+                            catch (Exception ex)
                             {
-
+                                GlobalExceptionHandler.Handler(ex, nameof(OnMessageReceived));
                             }
-                        });
+                        }
+                        break;
                     }
-                    catch
-                    {
-
-                    }
-                    break;
-                default:
                     var args = value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                     if (args.Length >= 1)
                     {
@@ -319,7 +315,6 @@ partial class Startup // 配置 Host
 
         try
         {
-            var app = await UIApplicationTCS.Task;
             MainThread2.BeginInvokeOnMainThread(app.RestoreMainWindow);
         }
         catch (Exception ex)
@@ -426,5 +421,8 @@ partial class Startup // 配置 Host
     /// </summary>
     protected abstract void StartUIApplication();
 
-    protected readonly TaskCompletionSource<IApplication> UIApplicationTCS = new();
+    protected readonly TaskCompletionSource<IApplication> UIApplicationTCS =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    internal void NotifyUIReady(IApplication application) => UIApplicationTCS.TrySetResult(application);
 }

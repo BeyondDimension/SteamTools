@@ -22,13 +22,29 @@
 		<Compile Include="..\ImplicitUsings.JsonProperty.cs">
 			<LinkBase>Properties</LinkBase>
 		</Compile>
+		<Compile Include="..\BD.WTTS.Client.Avalonia\UI\TrayAccelerationText.cs;..\BD.WTTS.Client.Avalonia\UI\TrayToolTipFormatter.cs;..\BD.WTTS.Client.Avalonia\UI\TrayToolTipController.cs" />
+		<Compile Include="..\BD.WTTS.Client.Plugins.GameTools\Services.Implementation\CpuScheduling\CpuTopology.cs" />
+		<Compile Include="..\BD.WTTS.Client.Plugins.ArchiSteamFarmPlus\Services.Implementation\AsfConsoleReader.cs;..\BD.WTTS.Client.Plugins.ArchiSteamFarmPlus\Services.Implementation\AsfReleaseVerifier.cs" />
 		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services.Implementation\HttpServer\Middleware\HttpReverseProxyMiddleware.FindScriptInjectInsertPosition.cs">
 			<LinkBase>Services.Implementation\HttpServer\Middleware</LinkBase>
 		</Compile>
 		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services.Implementation\Certificate\CertGenerator.cs">
 			<LinkBase>Services.Implementation\Certificate</LinkBase>
 		</Compile>
+		<Compile Include="..\BD.WTTS.Client.Plugins.GameTools\Services\ShaderCacheFileStore.cs" />
+		<Compile Include="..\BD.WTTS.Client.Plugins.GameTools\Services\ShaderCacheLocations.cs" />
+		<Compile Include="..\BD.WTTS.Client.Plugins.GameList\Saves\*.cs">
+			<LinkBase>Saves</LinkBase>
+		</Compile>
+		<Compile Include="..\BD.WTTS.Client.Plugins.GameList\UI\ViewModels\Pages\SteamAppEditApplyHelper.cs">
+			<LinkBase>UI\ViewModels\Pages</LinkBase>
+		</Compile>
+		<Compile Include="..\BD.WTTS.Client.Plugins.GameList\UI\ViewModels\Pages\EditAppDiffBuilder.cs;..\BD.WTTS.Client.Plugins.GameList\UI\ViewModels\Pages\EditAppTreeItemViewModel.cs;..\BD.WTTS.Client.Plugins.GameList\UI\ViewModels\Pages\GameListDisplayHelper.cs">
+			<LinkBase>UI\ViewModels\Pages</LinkBase>
+		</Compile>
 		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services\Certificate\CertificateFailureDiagnostics.cs" />
+		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services\Certificate\CertificateTrustStore.cs" />
+		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services\Certificate\WindowsCertificateTrust.cs" />
 		<Compile Condition="'$(Configuration)'!='Debug'" Include="..\Utils.cs" />
 		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services.Implementation\Net\DnsDohAnalysisService.cs">
 			<LinkBase>Services.Implementation\Net</LinkBase>
@@ -38,8 +54,18 @@
 		<Compile Include="..\ImplicitUsings.Enums.cs" />
 		<Compile Include="..\ImplicitUsings.Models.cs" />
 		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services.Implementation\Http\ReverseProxyHttpClientHandler.cs" />
-		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services.Implementation\Http\RequestContext.cs" />
-		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services.Implementation\Http\RequestContextExtensions.cs" />
+		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services.Implementation\Http\ReverseProxyHttpClientHandler.Http3.cs" />
+		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Enums\FlowType.cs" />
+		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services\IFlowAnalyzer.cs" />
+		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services.Implementation\FlowAnalyze\FlowAnalyzer.cs" />
+		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services.Implementation\HttpServer\TunnelRelay.cs" />
+		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services.Implementation\Http\ReverseProxyHttpClient.cs" />
+		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services.Implementation\Http\HttpHandlerPool.cs" />
+		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Models\DomainConfigMatcher.cs" />
+		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services.Implementation\HttpServer\Middleware\ScriptResponseBuffer.cs" />
+		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services.Implementation\HttpServer\Middleware\HttpProxyMiddleware.cs" />
+		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services.Implementation\HttpServer\Middleware\IHttpProxyFeature.cs" />
+		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services.Implementation\HttpServer\Middleware\ProxyProtocol.cs" />
 		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services\IDomainResolver.cs" />
 		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator.ReverseProxy\Services\Net\IDnsAnalysisService.cs">
 			<LinkBase>Services\Net</LinkBase>
@@ -50,6 +76,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<PackageReference Include="Avalonia.Headless.NUnit" />
 		<PackageReference Include="Microsoft.NET.Test.Sdk" />
 		<PackageReference Include="NUnit" />
 		<PackageReference Include="NUnit3TestAdapter" />
@@ -57,6 +84,7 @@
 		<PackageReference Include="Moq" />
 		<PackageReference Include="Ae.Dns.Protocol" />
 		<PackageReference Include="DnsClient" />
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
 	</ItemGroup>
 
 	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
@@ -69,6 +97,7 @@
 		<ProjectReference Include="..\BD.WTTS.Client.Plugins.Accelerator\BD.WTTS.Client.Plugins.Accelerator.csproj" />
 		<ProjectReference Include="..\BD.WTTS.Client.Plugins.Authenticator\BD.WTTS.Client.Plugins.Authenticator.csproj" />
 		<ProjectReference Include="..\BD.WTTS.Client.Plugins.GameAccount\BD.WTTS.Client.Plugins.GameAccount.csproj" />
+		<ProjectReference Include="..\BD.WTTS.Client.Plugins.GameList\BD.WTTS.Client.Plugins.GameList.csproj" Aliases="GameList" />
 	</ItemGroup>
 
     <ItemGroup>

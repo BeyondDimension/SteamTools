@@ -4,6 +4,7 @@ namespace BD.WTTS.Services.Implementation;
 public sealed class StartupToastIntercept : IToastIntercept
 {
     readonly ILogger logger;
+    string? lastMessage;
 
     public StartupToastIntercept(ILogger<StartupToastIntercept> logger)
     {
@@ -18,7 +19,9 @@ public sealed class StartupToastIntercept : IToastIntercept
 
     public void Log(string msg)
     {
-        logger.LogCritical(msg);
+        // Several independent requests can surface the same offline notification at startup.
+        if (Interlocked.Exchange(ref lastMessage, msg) != msg)
+            logger.LogWarning("{StartupMessage}", msg);
     }
 
     public bool OnShowExecuting(ToastIcon icon, string text, int? duration = null)
@@ -38,6 +41,7 @@ public sealed class StartupToastIntercept : IToastIntercept
         if (startupToastIntercept != null)
         {
             startupToastIntercept.IsStartuped = true;
+            Interlocked.Exchange(ref startupToastIntercept.lastMessage, null);
         }
     }
 }

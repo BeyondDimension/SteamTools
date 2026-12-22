@@ -1,3 +1,10 @@
+using System.Buffers;
+using System.IO.Pipelines;
+using Microsoft.AspNetCore.Connections;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http;
+using KestrelMethod = Microsoft.AspNetCore.Server.Kestrel.Core.Internal.Http.HttpMethod;
+
 // https://github.com/dotnetcore/FastGithub/blob/58f79ddc19410c92b18e8d4de1c4b61376e97be7/FastGithub.HttpServer/TcpMiddlewares/HttpProxyMiddleware.cs
 
 // ReSharper disable once CheckNamespace
@@ -21,65 +28,76 @@ sealed class HttpProxyMiddleware
     /// <returns></returns>
     public async Task InvokeAsync(ConnectionDelegate next, ConnectionContext context)
     {
-        var input = context.Transport.Input;
-        var output = context.Transport.Output;
         var request = new HttpRequestHandler();
-
-        while (context.ConnectionClosed.IsCancellationRequested == false)
+        var token = context.ConnectionClosed;
+        try
         {
-            var result = await input.ReadAsync();
+            if (!await ReadHeadersAsync(context.Transport.Input, request, token))
+                return;
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex) when (ex is Microsoft.AspNetCore.Http.BadHttpRequestException or FormatException or ArgumentException or InvalidDataException)
+        {
+            if (!token.IsCancellationRequested)
+                await context.Transport.Output.WriteAsync(http400, token);
+            return;
+        }
+
+        // 成功建立隧道后，后续的 TLS 或上游错误不能再向客户端写入明文 HTTP 状态。
+        if (request.ProxyProtocol == ProxyProtocol.TunnelProxy)
+            await context.Transport.Output.WriteAsync(http200, token);
+        context.Features.Set<IHttpProxyFeature>(request);
+        await next(context);
+    }
+
+    async Task<bool> ReadHeadersAsync(PipeReader input, HttpRequestHandler request, CancellationToken token)
+    {
+        // 这一层位于 Kestrel 的请求解析之前，单独限制请求行和请求头的等待时间及大小。
+        const int maxHeaderBytes = 40 * 1024;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        while (true)
+        {
+            var result = await input.ReadAsync(timeout.Token);
+            var buffer = result.Buffer;
             if (result.IsCanceled)
             {
-                break;
+                input.AdvanceTo(buffer.Start);
+                return false;
             }
 
+            // 同一个包中可能还包含请求体或 TLS ClientHello，只检查头部。
+            var headers = buffer.Slice(0, Math.Min(buffer.Length, maxHeaderBytes));
+            var tooLarge = buffer.Length >= maxHeaderBytes;
+            var consumed = buffer.Start;
+            var examined = buffer.End;
             try
             {
-                if (ParseRequest(result, request, out var consumed))
+                if (ParseRequest(headers, request, out var headerEnd))
                 {
                     if (request.ProxyProtocol == ProxyProtocol.TunnelProxy)
-                    {
-                        input.AdvanceTo(consumed);
-                        await output.WriteAsync(http200, context.ConnectionClosed);
-                    }
-                    else
-                    {
-                        input.AdvanceTo(result.Buffer.Start);
-                    }
-
-                    context.Features.Set<IHttpProxyFeature>(request);
-                    await next(context);
-
-                    break;
-                }
-                else
-                {
-                    input.AdvanceTo(result.Buffer.Start, result.Buffer.End);
-                }
-
-                if (result.IsCompleted)
-                {
-                    break;
+                        consumed = headerEnd;
+                    examined = consumed;
+                    return true;
                 }
             }
-            catch (Exception)
+            finally
             {
-                await output.WriteAsync(http400, context.ConnectionClosed);
-                break;
+                input.AdvanceTo(consumed, examined);
             }
+            if (tooLarge)
+                throw new InvalidDataException("Proxy request headers too large.");
+            if (result.IsCompleted)
+                return false;
         }
     }
 
-    /// <summary>
-    /// 解析http请求
-    /// </summary>
-    /// <param name="result"></param>
-    /// <param name="requestHandler"></param>
-    /// <param name="consumed"></param>
-    /// <returns></returns>
-    private bool ParseRequest(ReadResult result, HttpRequestHandler request, out SequencePosition consumed)
+    bool ParseRequest(ReadOnlySequence<byte> headers, HttpRequestHandler request, out SequencePosition consumed)
     {
-        var reader = new SequenceReader<byte>(result.Buffer);
+        var reader = new SequenceReader<byte>(headers);
         if (httpParser.ParseRequestLine(request, ref reader) &&
             httpParser.ParseHeaders(request, ref reader))
         {
@@ -98,7 +116,7 @@ sealed class HttpProxyMiddleware
     /// </summary>
     private sealed class HttpRequestHandler : IHttpRequestLineHandler, IHttpHeadersHandler, IHttpProxyFeature
     {
-        private AspNetCoreHttpMethod method;
+        private KestrelMethod method;
 
         public HostString ProxyHost { get; private set; }
 
@@ -110,7 +128,7 @@ sealed class HttpProxyMiddleware
                 {
                     return ProxyProtocol.None;
                 }
-                if (method == AspNetCoreHttpMethod.Connect)
+                if (method == KestrelMethod.Connect)
                 {
                     return ProxyProtocol.TunnelProxy;
                 }
@@ -122,7 +140,7 @@ sealed class HttpProxyMiddleware
         {
             method = versionAndMethod.Method;
             var host = Encoding.UTF8.GetString(startLine.Slice(targetPath.Offset, targetPath.Length));
-            if (versionAndMethod.Method == AspNetCoreHttpMethod.Connect)
+            if (versionAndMethod.Method == KestrelMethod.Connect)
             {
                 ProxyHost = HostString.FromUriComponent(host);
             }

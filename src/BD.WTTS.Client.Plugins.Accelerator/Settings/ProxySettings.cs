@@ -17,7 +17,7 @@ using static BD.WTTS.Settings.Abstractions.IProxySettings;
 // ReSharper disable once CheckNamespace
 namespace BD.WTTS.Settings;
 
-[JsonSourceGenerationOptions(WriteIndented = true, IgnoreReadOnlyProperties = true, UseStringEnumConverter = true)]
+[JsonSourceGenerationOptions(WriteIndented = true, IgnoreReadOnlyProperties = true, UseStringEnumConverter = true, GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(ProxySettings_))]
 internal partial class ProxySettingsContext : JsonSerializerContext
 {
@@ -218,6 +218,18 @@ public sealed partial class ProxySettings_ : IProxySettings, ISettings, ISetting
     /// <summary>是否已迁移为混合解析服务器列表。</summary>
     [MPKey(26), MP2Key(26), JsonPropertyOrder(26)]
     public bool ResolverServersMigrated { get; set; }
+
+    [MPKey(27), MP2Key(27), JsonPropertyOrder(27)]
+    public ScriptInjectScopeMode ScriptInjectScopeMode { get; set; }
+
+    [MPKey(28), MP2Key(28), JsonPropertyOrder(28)]
+    public ScriptUserAgentPreset ScriptUserAgentPresets { get; set; }
+
+    [MPKey(29), MP2Key(29), JsonPropertyOrder(29)]
+    public string? ScriptCustomUserAgents { get; set; }
+
+    [MPKey(30), MP2Key(30), JsonPropertyOrder(30)]
+    public bool ScriptScopeMigrated { get; set; }
 
 }
 

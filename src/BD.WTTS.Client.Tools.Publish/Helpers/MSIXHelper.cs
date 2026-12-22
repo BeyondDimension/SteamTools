@@ -192,7 +192,7 @@ bundle /v /bv {version4} /d "{dirPath}" /p "{msixPath}"
             var xmlString =
 $"""
 <?xml version="1.0" encoding="utf-8" standalone="yes"?>
-<Package IgnorableNamespaces="uap rescap desktop desktop2 build" xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10" xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2" xmlns:build="http://schemas.microsoft.com/developer/appx/2015/build">
+<Package IgnorableNamespaces="uap uap5 rescap desktop desktop2 build" xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10" xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2" xmlns:build="http://schemas.microsoft.com/developer/appx/2015/build">
   <Identity Name="{IdentityName}" Publisher="{Publisher}" 
 Version="{version4}" ProcessorArchitecture="{processorArchitecture.ToString().ToLowerInvariant()}"/>
   <Properties>
@@ -231,10 +231,15 @@ Version="{version4}" ProcessorArchitecture="{processorArchitecture.ToString().To
         </desktop:Extension>
         <uap:Extension Category="windows.protocol">
             <uap:Protocol Name="spp">
-                <uap:Logo>Images\Square44x44Logo.png</uap:Logo>
+                <uap:Logo>images\Square44x44Logo.png</uap:Logo>
                 <uap:DisplayName>Steam++ URI Scheme</uap:DisplayName>
             </uap:Protocol>
         </uap:Extension>
+        <uap5:Extension Category="windows.appExecutionAlias" Executable="Steam++.exe" EntryPoint="Windows.FullTrustApplication">
+            <uap5:AppExecutionAlias>
+                <uap5:ExecutionAlias Alias="Steam++.exe"/>
+            </uap5:AppExecutionAlias>
+        </uap5:Extension>
       </Extensions>
     </Application>
   </Applications>

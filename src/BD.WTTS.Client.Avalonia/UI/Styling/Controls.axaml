@@ -17,7 +17,6 @@
             <sys:Char x:Key="PasswordChar">&#x25CF;</sys:Char>
             <!--<sys:Char x:Key="PasswordChar">•</sys:Char>
             <sys:Char x:Key="PasswordChar">·</sys:Char>-->
-            <FontFamily x:Key="ContentControlThemeFontFamily">Null</FontFamily>
             <BoxShadows x:Key="InfoBoxShadow">4 4 32 0 #66000000</BoxShadows>
 
             <x:String x:Key="DefaultAvatar">avares://BD.WTTS.Client.Avalonia/UI/Assets/Icons/avatar.ico</x:String>
@@ -36,8 +35,9 @@
         </ResourceDictionary>
     </Styles.Resources>
 
-    <Style Selector=":is(TemplatedControl)">
-        <Setter Property="FontFamily" Value="{Binding Source={x:Static ms:UISettings.FontName}, Path=Value, Mode=OneWay, Converter={StaticResource NameToFontFamilyConverter}}" />
+    <!-- FontFamily 在 Avalonia 中为继承属性：绑定到 TopLevel 动态资源即可覆盖所有窗口/弹窗及子控件，避免为每个控件创建独立 Binding 订阅 -->
+    <Style Selector=":is(TopLevel)">
+        <Setter Property="FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}" />
     </Style>
 
     <!--<Style Selector="TextBlock">
@@ -55,10 +55,12 @@
     <StyleInclude Source="/UI/Styling/Controls/Separator.axaml" />
     <StyleInclude Source="/UI/Styling/Controls/ProgressBar.axaml" />
     <StyleInclude Source="/UI/Styling/Controls/TextBox.axaml" />
+    <StyleInclude Source="/UI/Styling/Controls/ComboBox.axaml" />
     <StyleInclude Source="/UI/Styling/Controls/Snackbar.axaml" />
     <StyleInclude Source="/UI/Styling/Controls/Button.axaml" />
     <StyleInclude Source="/UI/Styling/Controls/TabStrip.axaml" />
     <StyleInclude Source="/UI/Styling/Controls/TabControl.axaml" />
+    <StyleInclude Source="/UI/Styling/Controls/TabView.axaml" />
     <StyleInclude Source="/UI/Styling/Controls/DataGrid.axaml" />
     <StyleInclude Source="/UI/Styling/Controls/Carousel.axaml" />
     <StyleInclude Source="/UI/Styling/Controls/Border.axaml" />

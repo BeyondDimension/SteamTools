@@ -1,5 +1,7 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.VisualTree;
 
 namespace BD.WTTS.UI.Views.Windows;
 
@@ -19,6 +21,17 @@ public partial class AchievementWindow : ReactiveAppWindow<AchievementAppPageVie
     {
         base.OnOpened(e);
         ViewModel?.RefreshStats_Click();
+    }
+
+    void OnSelectAllHeaderAttached(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        ((ToggleSwitch)sender!).FindAncestorOfType<DataGridColumnHeader>()?.Classes.Add("unlockSortHeader");
+    }
+
+    void OnIconHeaderAttached(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        if (((TextBlock)sender!).FindAncestorOfType<DataGridColumnHeader>() is { } header)
+            header.Resources["DataGridSortIconMinWidth"] = 0d;
     }
 
     void OnAchievementGridVerticalScroll(object? sender, ScrollEventArgs e)

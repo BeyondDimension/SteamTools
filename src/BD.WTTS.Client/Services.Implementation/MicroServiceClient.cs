@@ -2,7 +2,7 @@ using HttpVersion = System.Net.HttpVersion;
 
 namespace BD.WTTS.Services.Implementation;
 
-sealed class MicroServiceClient : MicroServiceClientBase
+sealed class MicroServiceClient : MicroServiceClientBase, IMicroServiceClient.IShopClient
 {
     readonly IUserManager userManager;
 
@@ -61,15 +61,12 @@ sealed class MicroServiceClient : MicroServiceClientBase
         }
     }
 
-    public sealed override async Task SaveShopAuthTokenAsync(JWTEntity authToken)
-    {
-        var user = await userManager.GetCurrentUserAsync();
-        if (user != null)
-        {
-            user.ShopAuthToken = authToken;
-            await userManager.SetCurrentUserAsync(user);
-        }
-    }
+    // The SDK exposes Shop via "this". Keep old callers offline after WattGame shutdown.
+    Task<IApiRsp<ShopRecommendGoodItem[]>> IMicroServiceClient.IShopClient.RecommendGoods(int id)
+        => Task.FromResult<IApiRsp<ShopRecommendGoodItem[]>>(ApiRspHelper.Code<ShopRecommendGoodItem[]>(ApiRspCode.NotFound)!);
+
+    Task<IApiRsp<JWTEntity?>> IMicroServiceClient.IShopClient.GetShopUserTokenAsync()
+        => Task.FromResult<IApiRsp<JWTEntity?>>(ApiRspHelper.Code<JWTEntity>(ApiRspCode.NotFound));
 
     public sealed override async Task OnLoginedAsync(
         IReadOnlyPhoneNumber? phoneNumber,

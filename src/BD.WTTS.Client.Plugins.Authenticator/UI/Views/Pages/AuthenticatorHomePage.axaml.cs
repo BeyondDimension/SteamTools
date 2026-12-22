@@ -174,11 +174,12 @@ public partial class AuthenticatorHomePage : PageBase<AuthenticatorHomePageViewM
         AuthenticatorItem? nearest = null;
         var bestDistance = double.MaxValue;
         var after = false;
-        foreach (var candidate in AuthRepeater.GetVisualDescendants().OfType<AuthenticatorItem>())
+        var viewportBounds = new Rect(viewport);
+        foreach (var candidate in AuthCards.GetVisualDescendants().OfType<AuthenticatorItem>())
         {
-            if (candidate.DataContext is not AuthenticatorItemModel model || !vm.Auths.Contains(model)) continue;
             var origin = candidate.TranslatePoint(new Point(), PageScroller);
-            if (origin == null) continue;
+            if (origin == null || !viewportBounds.Intersects(new Rect(origin.Value, candidate.Bounds.Size))) continue;
+            if (candidate.DataContext is not AuthenticatorItemModel model || !vm.Auths.Contains(model)) continue;
             var center = origin.Value + new Vector(candidate.Bounds.Width / 2, candidate.Bounds.Height / 2);
             var dx = dragPosition.X - center.X;
             var dy = dragPosition.Y - center.Y;

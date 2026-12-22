@@ -1,12 +1,92 @@
 #pragma warning disable IL2070 // 'this' argument does not satisfy 'DynamicallyAccessedMembersAttribute' in call to target method. The parameter of method does not have matching annotations.
 #pragma warning disable IL2075 // 'this' argument does not satisfy 'DynamicallyAccessedMembersAttribute' in call to target method. The return value of the source method does not have matching annotations.
 
+using System.Runtime.CompilerServices;
 using dotnetCampus.Ipc.CompilerServices.Attributes;
+using dotnetCampus.Ipc.Serialization;
 
 namespace BD.WTTS.UnitTest;
 
 public sealed class IpcSerializableTest
 {
+#if WTTS_NATIVE_AOT
+    [Test]
+    public void GeneratedIpcJsonSerializer_SupportsAllIpcPublicContractTypes()
+    {
+        RuntimeHelpers.RunModuleConstructor(typeof(IPCPlatformService).Module.ModuleHandle);
+        RuntimeHelpers.RunModuleConstructor(typeof(IReverseProxyService).Module.ModuleHandle);
+
+        var getTypeInfo = typeof(GeneratedIpcJsonSerializer).GetMethod(
+            "GetTypeInfo",
+            BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.That(getTypeInfo, Is.Not.Null);
+
+        var assemblies = new[]
+        {
+            typeof(IPCPlatformService).Assembly,
+            typeof(IReverseProxyService).Assembly,
+        }.Distinct();
+
+        var missing = new List<string>();
+        foreach (var assembly in assemblies)
+        {
+            foreach (var type in assembly.GetTypes())
+            {
+                if (!type.IsInterface || type.GetCustomAttribute<IpcPublicAttribute>() == null)
+                    continue;
+
+                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance))
+                {
+                    if (method.IsStatic)
+                        continue;
+
+                    var contractTypes = new List<Type>();
+                    var returnType = UnwrapAsyncReturnType(method.ReturnType);
+                    if (returnType != typeof(void))
+                        contractTypes.Add(returnType);
+
+                    foreach (var parameter in method.GetParameters())
+                        contractTypes.Add(parameter.ParameterType);
+
+                    foreach (var contractType in contractTypes)
+                    {
+                        try
+                        {
+                            var info = getTypeInfo!.Invoke(null, [contractType]);
+                            if (info is null)
+                                missing.Add($"{type.Name}.{method.Name}: {contractType.FullName}");
+                        }
+                        catch (TargetInvocationException ex)
+                        {
+                            missing.Add($"{type.Name}.{method.Name}: {contractType.FullName} ({ex.InnerException?.Message ?? ex.Message})");
+                        }
+                    }
+                }
+            }
+        }
+
+        Assert.That(missing, Is.Empty, string.Join(Environment.NewLine, missing));
+
+        // Verify RegistryView round-trips through GeneratedIpcJsonSerializer (regression test for AOT account switching).
+        var element = GeneratedIpcJsonSerializer.Instance.SerializeToElement(RegistryView.Registry64, typeof(RegistryView));
+        var roundTripped = GeneratedIpcJsonSerializer.Instance.Deserialize<RegistryView>(element);
+        Assert.That(roundTripped, Is.EqualTo(RegistryView.Registry64));
+    }
+
+    static Type UnwrapAsyncReturnType(Type type)
+    {
+        if (type == typeof(Task) || type == typeof(ValueTask))
+            return typeof(void);
+        if (type.IsGenericType)
+        {
+            var def = type.GetGenericTypeDefinition();
+            if (def == typeof(Task<>) || def == typeof(ValueTask<>))
+                return type.GetGenericArguments()[0];
+        }
+        return type;
+    }
+#endif
+
     static Type GetEmbeddedType(Type type)
     {
         if (type.IsGenericType)

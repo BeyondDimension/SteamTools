@@ -212,6 +212,7 @@ partial class Program
 #elif LINUX
                 builder.With(new X11PlatformOptions
                 {
+                    WmClass = Constants.HARDCODED_APP_NAME,
 #if WTTS_SIMD_SKIA
                     RenderingMode = [X11RenderingMode.Software],
 #else
@@ -297,12 +298,22 @@ partial class Program
         if (!Environment.UserInteractive)
             return;
 
-        var builder = BuildAvaloniaApp();
+        var previousSyncContext = SynchronizationContext.Current;
+        try
+        {
+            var builder = BuildAvaloniaApp();
 #if MACOS
-        nativeUiInitialized = true;
+            nativeUiInitialized = true;
 #endif
-        builder.StartWithClassicDesktopLifetime(
-            Array.Empty<string>(),
-            ShutdownMode.OnLastWindowClose);
+            builder.StartWithClassicDesktopLifetime(
+                Array.Empty<string>(),
+                ShutdownMode.OnLastWindowClose);
+        }
+        finally
+        {
+            // Avalonia 在退出 MainLoop 后仍将 AvaloniaSynchronizationContext 留在主线程上，
+            // 必须恢复原上下文，否则后续退出阶段的异步 await 会把续体投递到已停止的 Dispatcher 而永久死锁。
+            SynchronizationContext.SetSynchronizationContext(previousSyncContext);
+        }
     }
 }

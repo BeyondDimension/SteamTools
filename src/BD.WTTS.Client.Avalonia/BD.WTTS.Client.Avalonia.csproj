@@ -75,6 +75,8 @@
 	<ItemGroup>
 		<PackageReference Include="Avalonia" />
 		<PackageReference Include="ReactiveUI.Avalonia.Reactive" />
+		<PackageReference Include="ReactiveUI.Binding.Avalonia.Reactive" />
+		<PackageReference Include="ReactiveUI.Primitives.Avalonia.Reactive" />
 		<PackageReference Include="Avalonia.Controls.DataGrid" />
 		<PackageReference Include="Avalonia.Controls.ItemsRepeater" />
 		<PackageReference Include="Xaml.Behaviors.Interactions.Draggable" />
@@ -92,6 +94,10 @@
 		<ProjectReference Include="..\BD.Avalonia8.Image2.Compat\BD.Avalonia8.Image2.Compat.csproj" />
 	</ItemGroup>
 
+	<PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+	</PropertyGroup>
+
 	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
 		<!-- Windows Only -->
 		<ProjectReference Include="..\Avalonia.X11\Avalonia.X11.csproj" Condition="'$(WttsUseSimdSkia)' != 'true'" />
@@ -101,7 +107,6 @@
 		<PackageReference Include="Aigio.Avalonia.AppCenter.Crashes" />-->
 		<PackageReference Include="Avalonia.Win32" />
 		<ProjectReference Include="..\..\ref\Common\src\BD.Common.Essentials.Maui.Runtime\BD.Common.Essentials.Maui.Runtime.csproj" />
-		<PackageReference Include="JumpLists.Win32.Avalonia" />
 	</ItemGroup>
 
 	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' OR $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'macos' OR $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst' ">

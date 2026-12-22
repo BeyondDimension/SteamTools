@@ -90,9 +90,5 @@ public abstract partial class ItemViewModel : ViewModelBase
     public override void Activation()
     {
         base.Activation();
-
-        TracepointHelper.TrackEvent("PageActivation", new Dictionary<string, string> {
-                { "PageName", Name },
-        });
     }
 }

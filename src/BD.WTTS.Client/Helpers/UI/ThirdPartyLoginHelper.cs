@@ -155,7 +155,6 @@ public static class ThirdPartyLoginHelper
             AppResources.User_Register);
         close?.Invoke();
         Toast.Show(ToastIcon.Success, msg);
-        UserService.Current.RefreshShopToken();
     }
 
     static IDisposable? serverDisposable;

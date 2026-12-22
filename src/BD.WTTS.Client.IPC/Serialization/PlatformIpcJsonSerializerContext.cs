@@ -12,6 +12,7 @@ namespace BD.WTTS.Serialization;
 [JsonSerializable(typeof(IEnumerable<string>))]
 [JsonSerializable(typeof(int?))]
 [JsonSerializable(typeof(bool?))]
+[JsonSerializable(typeof(Microsoft.Win32.RegistryView))]
 [JsonSerializable(typeof(CancellationToken))]
 [JsonSerializable(typeof(ToastLength))]
 [JsonSerializable(typeof(IPCToastService.ToastIcon))]

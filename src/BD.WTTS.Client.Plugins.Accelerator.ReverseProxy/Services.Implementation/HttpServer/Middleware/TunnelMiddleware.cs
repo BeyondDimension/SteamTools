@@ -42,9 +42,7 @@ sealed class TunnelMiddleware
                 var cancellationToken = context.ConnectionClosed;
                 using var connection = await tunnelConnector.CreateConnectionAsync(proxyFeature.ProxyHost, cancellationToken);
 
-                var task1 = connection.CopyToAsync(transport.Output, cancellationToken);
-                var task2 = transport.Input.CopyToAsync(connection, cancellationToken);
-                await Task.WhenAny(task1, task2);
+                await TunnelRelay.CopyAsync(connection, transport, cancellationToken);
             }
         }
     }

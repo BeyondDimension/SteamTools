@@ -7,7 +7,7 @@ using MSEXLogLevel = Microsoft.Extensions.Logging.LogLevel;
 
 namespace BD.WTTS.Services.Implementation;
 
-public sealed class IPCSubProcessServiceImpl : IPCSubProcessService
+public sealed partial class IPCSubProcessServiceImpl : IPCSubProcessService
 {
     bool disposedValue;
     IpcProvider? ipcProvider;
@@ -117,7 +117,7 @@ public sealed class IPCSubProcessServiceImpl : IPCSubProcessService
 
         var procPath = Environment.ProcessPath;
         ArgumentException.ThrowIfNullOrWhiteSpace(procPath);
-        var fn = proc.TryGetMainModule()?.FileName;
+        var fn = TryGetProcessImagePath(proc);
         if (fn == null)
             return false;
 
@@ -180,6 +180,66 @@ public sealed class IPCSubProcessServiceImpl : IPCSubProcessService
         }
         return CheckBePid(proc);
     }
+
+    internal static string? TryGetProcessImagePath(Process proc)
+    {
+        var path = proc.TryGetMainModule()?.FileName;
+        if (!string.IsNullOrWhiteSpace(path))
+            return path;
+
+        // Medium IL (e.g. MSIX main process) cannot open an elevated peer with PROCESS_QUERY_INFORMATION | PROCESS_VM_READ,
+        // so Process.MainModule fails with ERROR_ACCESS_DENIED. PROCESS_QUERY_LIMITED_INFORMATION succeeds across elevation boundaries.
+        if (OperatingSystem.IsWindows())
+            return TryQueryWindowsProcessImagePath(proc.Id);
+
+        return null;
+    }
+
+    internal static unsafe string? TryQueryWindowsProcessImagePath(int processId)
+    {
+        const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+        const int ERROR_INSUFFICIENT_BUFFER = 122;
+
+        var handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
+        if (handle == 0)
+            return null;
+
+        try
+        {
+            uint capacity = 1024;
+            char* stackBuf = stackalloc char[(int)capacity];
+            if (QueryFullProcessImageName(handle, 0, stackBuf, ref capacity) && capacity > 0)
+                return new string(stackBuf, 0, (int)capacity);
+
+            if (Marshal.GetLastPInvokeError() == ERROR_INSUFFICIENT_BUFFER)
+            {
+                var buffer = new char[32768];
+                capacity = (uint)buffer.Length;
+                fixed (char* ptr = buffer)
+                {
+                    if (QueryFullProcessImageName(handle, 0, ptr, ref capacity) && capacity > 0)
+                        return new string(ptr, 0, (int)capacity);
+                }
+            }
+
+            return null;
+        }
+        finally
+        {
+            _ = CloseHandle(handle);
+        }
+    }
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    private static partial nint OpenProcess(uint dwDesiredAccess, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle, int dwProcessId);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static unsafe partial bool QueryFullProcessImageName(nint hProcess, uint dwFlags, char* lpExeName, ref uint lpdwSize);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CloseHandle(nint hObject);
 
     internal static void ValidateNamedPipeClientConnection(object? s, NamedPipeClientConnectingEventArgs e)
     {

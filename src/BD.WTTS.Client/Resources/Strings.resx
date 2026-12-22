@@ -4096,13 +4096,73 @@
     <value>通用游戏工具</value>
   </data>
 	<data name="L10nGames_SaveEditNotice" xml:space="preserve">
-    <value>游戏信息已保存在本地。请完全退出 Steam，然后在编辑列表中选择“应用到 Steam”。</value>
+    <value>游戏信息已保存，请前往「编辑」页点击「保存并应用」以写入 Steam 生效。</value>
+  </data>
+	<data name="L10nGames_SaveImagesNotice" xml:space="preserve"><value>自定义图片已保存，重启 Steam 后生效。</value></data>
+	<data name="L10nGames_SteamGridDB" xml:space="preserve"><value>SteamGridDB</value></data>
+	<data name="L10nGames_ArtworkHeaderResolution" xml:space="preserve"><value>460 × 215 像素</value></data>
+	<data name="L10nGames_ArtworkHeroResolution" xml:space="preserve"><value>1920 × 620 像素</value></data>
+	<data name="L10nGames_ArtworkGridResolution" xml:space="preserve"><value>600 × 900 像素</value></data>
+	<data name="L10nGames_ArtworkLogoResolution" xml:space="preserve"><value>120 × 120 像素</value></data>
+	<data name="L10nGames_EditAppId" xml:space="preserve"><value>应用 ID</value></data>
+	<data name="L10nGames_EditCloudRoot" xml:space="preserve"><value>根目录</value></data>
+	<data name="L10nGames_EditCloudPath" xml:space="preserve"><value>路径</value></data>
+	<data name="L10nGames_EditCloudPattern" xml:space="preserve"><value>文件匹配模式</value></data>
+	<data name="L10nGames_EditMore" xml:space="preserve"><value>更多操作</value></data>
+	<data name="L10nGames_EditSearch" xml:space="preserve"><value>搜索游戏名称、App ID 或修改字段…</value></data>
+	<data name="L10nGames_EditFilterAll" xml:space="preserve"><value>全部已修改</value></data>
+	<data name="L10nGames_EditFilterBasic" xml:space="preserve"><value>包含基本信息修改</value></data>
+	<data name="L10nGames_EditFilterLaunch" xml:space="preserve"><value>包含启动项修改</value></data>
+	<data name="L10nGames_EditSortCount" xml:space="preserve"><value>按修改项数量 ↓</value></data>
+	<data name="L10nGames_EditSortName" xml:space="preserve"><value>按名称 A-Z</value></data>
+	<data name="L10nGames_EditSortAppId" xml:space="preserve"><value>按 App ID</value></data>
+	<data name="L10nGames_EditViewActions" xml:space="preserve"><value>查看操作</value></data>
+	<data name="L10nGames_EditExportBackup" xml:space="preserve"><value>导出备份</value></data>
+	<data name="L10nGames_EditImportBackup" xml:space="preserve"><value>导入备份</value></data>
+	<data name="L10nGames_EditGamesSummary" xml:space="preserve"><value>共 {0} 款已修改游戏</value></data>
+	<data name="L10nGames_EditFilteredGamesSummary" xml:space="preserve"><value>共 {0} 款已修改游戏 · 显示 {1} 款</value></data>
+	<data name="L10nGames_EditChangesSummary" xml:space="preserve"><value>共 {0} 处修改 · 基本信息 {1} 处 · 启动项 {2} 处</value></data>
+	<data name="L10nGames_EditCountBadge" xml:space="preserve"><value>已修改 {0} 项</value></data>
+	<data name="L10nGames_EditBranchCount" xml:space="preserve"><value>{0} 项</value></data>
+	<data name="L10nGames_EditMetadata" xml:space="preserve"><value>AppID {0} · 修改：{1}</value></data>
+	<data name="L10nGames_EditFieldSeparator" xml:space="preserve"><value>、</value></data>
+	<data name="L10nGames_EditBasicBranch" xml:space="preserve"><value>基本信息修改</value></data>
+	<data name="L10nGames_EditLaunchBranch" xml:space="preserve"><value>启动项修改</value></data>
+	<data name="L10nGames_EditLaunchSummary" xml:space="preserve"><value>启动项 ({0})</value></data>
+	<data name="L10nGames_EditLaunchAdded" xml:space="preserve"><value>新增</value></data>
+	<data name="L10nGames_EditLaunchModified" xml:space="preserve"><value>已修改</value></data>
+	<data name="L10nGames_EditLaunchRemoved" xml:space="preserve"><value>已移除</value></data>
+	<data name="L10nGames_EditLaunchUnchanged" xml:space="preserve"><value>未变</value></data>
+	<data name="L10nGames_EditLaunchBefore" xml:space="preserve"><value>原启动项 #{0}</value></data>
+	<data name="L10nGames_EditLaunchAfter" xml:space="preserve"><value>修改后启动项 #{0}</value></data>
+	<data name="L10nGames_EditLaunchCommand" xml:space="preserve"><value>名称：{0}&#10;可执行文件：{1}&#10;参数：{2}&#10;工作目录：{3}&#10;平台：{4}</value></data>
+	<data name="L10nGames_EditEmptyValue" xml:space="preserve"><value>(空)</value></data>
+	<data name="L10nGames_EditEmpty" xml:space="preserve"><value>还没有已修改的游戏。</value></data>
+	<data name="L10nGames_EditNoMatches" xml:space="preserve"><value>没有符合当前搜索或筛选条件的游戏。</value></data>
+	<data name="L10nGames_EditUndo" xml:space="preserve"><value>撤销</value></data>
+	<data name="L10nGames_EditUndoTitle" xml:space="preserve"><value>撤销游戏修改</value></data>
+	<data name="L10nGames_EditUndoConfirm" xml:space="preserve"><value>要撤销「{0}」的本地游戏信息修改吗？</value></data>
+	<data name="L10nGames_EditUndoFailed" xml:space="preserve"><value>撤销本地游戏信息修改失败。</value></data>
+	<data name="L10nGames_SaveAndApply" xml:space="preserve">
+    <value>保存并应用</value>
+  </data>
+	<data name="L10nGames_ApplyRestartSteamConfirm" xml:space="preserve">
+    <value>应用已修改的游戏信息到 Steam 需要关闭并重新启动 Steam。点击“确定”将自动关闭 Steam、写入修改并重新启动 Steam。</value>
+  </data>
+	<data name="L10nGames_SaveToSteamRestarting" xml:space="preserve">
+    <value>更改已应用到 Steam，正在重新启动 Steam。</value>
+  </data>
+	<data name="L10nGames_CloseSteamFailed" xml:space="preserve">
+    <value>未能自动关闭 Steam，请先手动完全退出 Steam 后再试。</value>
+  </data>
+	<data name="L10nGames_ApplyToSteamTip" xml:space="preserve">
+    <value>将已修改的游戏信息写入 Steam（若 Steam 正在运行将提示自动关闭并重启）</value>
   </data>
 	<data name="L10nGames_SaveLocalEdit" xml:space="preserve">
     <value>保存到本地</value>
   </data>
 	<data name="L10nGames_ExitSteamBeforeApply" xml:space="preserve">
-    <value>请完全退出 Steam，然后点击“应用到 Steam”。</value>
+    <value>请完全退出 Steam，然后点击「保存并应用」。</value>
   </data>
 	<data name="L10nGames_ImageDownloadWait" xml:space="preserve">
     <value>图片下载需要一些时间，请稍后</value>
@@ -4145,7 +4205,7 @@
     <value>Steam 游戏修改</value>
   </data>
 	<data name="L10nGames_EditDescription" xml:space="preserve">
-    <value>游戏信息和启动项的更改会保存在本地。完全退出 Steam 后，可手动应用这些更改。自定义封面单独保存。</value>
+    <value>游戏信息和启动项的更改会保存在本地。点击「保存并应用」将这些更改写入 Steam。若 Steam 正在运行，系统会询问是否关闭并重启。自定义封面单独保存。</value>
   </data>
 	<data name="L10nGames_IdleTitle" xml:space="preserve">
     <value>Steam 挂时长</value>
@@ -5096,4 +5156,706 @@
 	<data name="LogConsole_CommandHint" xml:space="preserve"><value>输入指令，键入 / 查看建议</value></data>
 	<data name="Settings_Storage_AppFolder" xml:space="preserve"><value>程序目录</value></data>
 	<data name="Settings_Storage_OpenFolder" xml:space="preserve"><value>打开文件夹</value></data>
+	<data name="GameTools_Shader_ClientRunning" xml:space="preserve"><value>请退出以下正在使用缓存的游戏平台或游戏，然后重试。&#10;&#10;{0}</value></data>
+	<data name="GameTools_Shader_ProductCache" xml:space="preserve"><value>{0} 缓存</value></data>
+	<data name="GameTools_Shader_Title" xml:space="preserve"><value>清理游戏缓存</value></data>
+	<data name="GameTools_Shader_Description" xml:space="preserve"><value>扫描并清理受支持的游戏平台、游戏和显卡着色器缓存。</value></data>
+	<data name="GameTools_Shader_Recompile" xml:space="preserve"><value>清理着色器缓存后，首次启动游戏可能因重新编译而卡顿。</value></data>
+	<data name="GameTools_Shader_Rescan" xml:space="preserve"><value>重新扫描</value></data>
+	<data name="GameTools_Shader_Clean" xml:space="preserve"><value>清理所选</value></data>
+	<data name="GameTools_Shader_SelectAll" xml:space="preserve"><value>全选</value></data>
+	<data name="GameTools_Shader_SelectOld" xml:space="preserve"><value>选择较旧的 Steam 着色器缓存</value></data>
+	<data name="GameTools_Shader_SelectLarge" xml:space="preserve"><value>选择较大的缓存</value></data>
+	<data name="GameTools_Shader_AgeDays" xml:space="preserve"><value>超过（天）</value></data>
+	<data name="GameTools_Shader_SizeMb" xml:space="preserve"><value>大于（MB）</value></data>
+	<data name="GameTools_Shader_Cache" xml:space="preserve"><value>缓存和路径</value></data>
+	<data name="GameTools_Shader_Size" xml:space="preserve"><value>大小</value></data>
+	<data name="GameTools_Shader_Files" xml:space="preserve"><value>文件数</value></data>
+	<data name="GameTools_Shader_LastModified" xml:space="preserve"><value>最后修改时间</value></data>
+	<data name="GameTools_Shader_Empty" xml:space="preserve"><value>未找到可显示的游戏缓存。</value></data>
+	<data name="GameTools_Shader_Total" xml:space="preserve"><value>缓存总大小 {0}。有 {1:N0} 个项目无法读取或已跳过。</value></data>
+	<data name="GameTools_Shader_Scanning" xml:space="preserve"><value>正在扫描游戏缓存…</value></data>
+	<data name="GameTools_Shader_ScanCancelled" xml:space="preserve"><value>已取消扫描。</value></data>
+	<data name="GameTools_Shader_ScanFailed" xml:space="preserve"><value>扫描失败。请查看应用日志。</value></data>
+	<data name="GameTools_Shader_Unavailable" xml:space="preserve"><value>不可读取</value></data>
+	<data name="GameTools_Shader_Confirm" xml:space="preserve"><value>确定清理所选缓存吗？扫描显示其总大小为 {0}。</value></data>
+	<data name="GameTools_Shader_DriverRunning" xml:space="preserve"><value>以下进程可能正在使用驱动缓存。建议先关闭它们。若要继续，请选择“清理所选”。&#10;&#10;{0}</value></data>
+	<data name="GameTools_Shader_ProcessChanged" xml:space="preserve"><value>确认后又发现可能使用驱动缓存的进程。请检查后重试。&#10;&#10;{0}</value></data>
+	<data name="GameTools_Shader_Cleaning" xml:space="preserve"><value>正在清理游戏缓存…</value></data>
+	<data name="GameTools_Shader_CleanupInProgress" xml:space="preserve"><value>另一个页面正在清理游戏缓存。</value></data>
+	<data name="GameTools_Shader_CleanSummary" xml:space="preserve"><value>已释放 {0}。跳过 {1:N0} 个文件和 {2:N0} 个文件夹。</value></data>
+	<data name="GameTools_Shader_CleanFailed" xml:space="preserve"><value>操作失败。请查看应用日志。</value></data>
+	<data name="GameTools_Shader_SteamGame" xml:space="preserve"><value>Steam 着色器缓存 · {0}</value></data>
+	<data name="GameTools_Shader_SteamTemporary" xml:space="preserve"><value>Steam 临时着色器缓存</value></data>
+	<data name="GameTools_Win_Advanced" xml:space="preserve"><value>窗口控制</value></data>
+	<data name="GameTools_Win_Monitor" xml:space="preserve"><value>显示器</value></data>
+	<data name="GameTools_Win_RefreshMonitors" xml:space="preserve"><value>刷新显示器</value></data>
+	<data name="GameTools_Win_Center" xml:space="preserve"><value>居中</value></data>
+	<data name="GameTools_Win_MoveToMonitor" xml:space="preserve"><value>移至选定显示器</value></data>
+	<data name="GameTools_Win_FitMonitor" xml:space="preserve"><value>无边框铺满显示器</value></data>
+	<data name="GameTools_Win_SetBounds" xml:space="preserve"><value>应用位置和大小</value></data>
+	<data name="GameTools_Win_PositionX" xml:space="preserve"><value>X（像素）</value></data>
+	<data name="GameTools_Win_PositionY" xml:space="preserve"><value>Y（像素）</value></data>
+	<data name="GameTools_Win_Width" xml:space="preserve"><value>宽度（像素）</value></data>
+	<data name="GameTools_Win_Height" xml:space="preserve"><value>高度（像素）</value></data>
+	<data name="GameTools_Win_Topmost" xml:space="preserve"><value>窗口置顶</value></data>
+	<data name="GameTools_Win_Opacity" xml:space="preserve"><value>不透明度</value></data>
+	<data name="GameTools_Win_ClickThrough" xml:space="preserve"><value>鼠标穿透</value></data>
+	<data name="GameTools_Win_ConfineCursor" xml:space="preserve"><value>窗口在前台时限制光标</value></data>
+	<data name="GameTools_Win_MuteInBackground" xml:space="preserve"><value>切到后台时静音</value></data>
+	<data name="GameTools_Win_BackgroundPriority" xml:space="preserve"><value>后台进程优先级</value></data>
+	<data name="GameTools_Win_PriorityUnchanged" xml:space="preserve"><value>保持不变</value></data>
+	<data name="GameTools_Win_PriorityBelowNormal" xml:space="preserve"><value>低于正常</value></data>
+	<data name="GameTools_Win_PriorityIdle" xml:space="preserve"><value>空闲</value></data>
+	<data name="GameTools_Win_Wallpaper" xml:space="preserve"><value>壁纸层</value></data>
+	<data name="GameTools_Win_WallpaperMouse" xml:space="preserve"><value>允许壁纸接收鼠标输入</value></data>
+	<data name="GameTools_Win_WallpaperKeyboard" xml:space="preserve"><value>允许壁纸接收键盘输入</value></data>
+	<data name="GameTools_Win_WallpaperHelp" xml:space="preserve"><value>只开启键盘时，单击桌面空白处的壁纸窗口可将按键转发给它。</value></data>
+	<data name="GameTools_Win_WallpaperInteract" xml:space="preserve"><value>开始交互</value></data>
+	<data name="GameTools_Win_WallpaperInteractHelp" xml:space="preserve"><value>开启鼠标和键盘并关闭鼠标穿透后，单击桌面空白处的壁纸或选择“开始交互”。切换到其他窗口时，游戏自动返回壁纸层。</value></data>
+	<data name="GameTools_Win_AttachWallpaper" xml:space="preserve"><value>移至壁纸层</value></data>
+	<data name="GameTools_Win_PauseWallpaper" xml:space="preserve"><value>临时移出壁纸层</value></data>
+	<data name="GameTools_Win_ResumeWallpaper" xml:space="preserve"><value>放回壁纸层</value></data>
+	<data name="GameTools_Win_ResetWallpaper" xml:space="preserve"><value>恢复所有壁纸窗口</value></data>
+	<data name="GameTools_Win_RestoreWindow" xml:space="preserve"><value>恢复窗口</value></data>
+	<data name="GameTools_Win_Rules" xml:space="preserve"><value>进程规则</value></data>
+	<data name="GameTools_Win_AutoApply" xml:space="preserve"><value>进程窗口出现时自动应用</value></data>
+	<data name="GameTools_Win_SaveRule" xml:space="preserve"><value>保存当前进程的设置</value></data>
+	<data name="GameTools_Win_ToggleRule" xml:space="preserve"><value>切换自动应用</value></data>
+	<data name="GameTools_Win_RemoveRule" xml:space="preserve"><value>删除规则</value></data>
+	<data name="GameTools_Win_RuleEnabled" xml:space="preserve"><value>{0}（自动应用）</value></data>
+	<data name="GameTools_Win_RuleDisabled" xml:space="preserve"><value>{0}（自动应用已关闭）</value></data>
+	<data name="GameTools_Win_OperationFailed" xml:space="preserve"><value>无法应用窗口设置。窗口可能已关闭或拒绝该操作。</value></data>
+  <data name="GameTools_Cpu_Title" xml:space="preserve">
+    <value>CPU 调度</value>
+  </data>
+  <data name="GameTools_Cpu_Processes" xml:space="preserve">
+    <value>进程</value>
+  </data>
+  <data name="GameTools_Cpu_Rules" xml:space="preserve">
+    <value>规则</value>
+  </data>
+  <data name="GameTools_Cpu_Search" xml:space="preserve">
+    <value>按名称、路径或 PID 搜索</value>
+  </data>
+  <data name="GameTools_Cpu_WindowsOnly" xml:space="preserve">
+    <value>仅显示有窗口的进程</value>
+  </data>
+  <data name="GameTools_Cpu_PickWindow" xml:space="preserve">
+    <value>选择游戏窗口</value>
+  </data>
+  <data name="GameTools_Cpu_Process" xml:space="preserve">
+    <value>进程</value>
+  </data>
+  <data name="GameTools_Cpu_ProcessorUsage" xml:space="preserve">
+    <value>CPU</value>
+  </data>
+  <data name="GameTools_Cpu_Memory" xml:space="preserve">
+    <value>内存</value>
+  </data>
+  <data name="GameTools_Cpu_Priority" xml:space="preserve">
+    <value>优先级</value>
+  </data>
+	<data name="GameTools_Cpu_PriorityHelp" xml:space="preserve"><value>影响进程在争用 CPU 时的调度优先级。</value></data>
+	<data name="GameTools_Cpu_EcoHelp" xml:space="preserve"><value>开启后优先考虑能效，关闭后取消节能限制，也可交由 Windows 决定。</value></data>
+	<data name="GameTools_Cpu_MemoryPriorityHelp" xml:space="preserve"><value>内存紧张时，低优先级的内存页更容易被回收。</value></data>
+	<data name="GameTools_Cpu_CoresHelp" xml:space="preserve"><value>选择进程可使用的逻辑处理器。可用预设或展开各核心组手动选择。</value></data>
+  <data name="GameTools_Cpu_Affinity" xml:space="preserve">
+    <value>CPU 核心</value>
+  </data>
+  <data name="GameTools_Cpu_Eco" xml:space="preserve">
+    <value>EcoQoS</value>
+  </data>
+  <data name="GameTools_Cpu_MemoryPriority" xml:space="preserve">
+    <value>内存优先级</value>
+  </data>
+  <data name="GameTools_Cpu_SelectProcess" xml:space="preserve">
+    <value>选择要调整调度设置的进程。</value>
+  </data>
+  <data name="GameTools_Cpu_NoProcesses" xml:space="preserve">
+    <value>没有符合筛选条件的进程。</value>
+  </data>
+  <data name="GameTools_Cpu_Unknown" xml:space="preserve">
+    <value>—</value>
+  </data>
+  <data name="GameTools_Cpu_Protected" xml:space="preserve">
+    <value>受保护 · 只读</value>
+  </data>
+  <data name="GameTools_Cpu_AccessDenied" xml:space="preserve">
+    <value>访问被拒绝</value>
+  </data>
+  <data name="GameTools_Cpu_AccessDeniedDetails" xml:space="preserve">
+    <value>Windows 拒绝访问此进程。可能需要已连接的管理员助手或管理员会话。</value>
+  </data>
+  <data name="GameTools_Cpu_ProcessChanged" xml:space="preserve">
+    <value>进程已退出或重新启动。请选择新的进程条目。</value>
+  </data>
+  <data name="GameTools_Cpu_Apply" xml:space="preserve">
+    <value>应用更改</value>
+  </data>
+  <data name="GameTools_Cpu_Restore" xml:space="preserve">
+    <value>恢复默认值</value>
+  </data>
+  <data name="GameTools_Cpu_RefreshEditor" xml:space="preserve">
+    <value>重新读取进程设置</value>
+  </data>
+  <data name="GameTools_Cpu_SaveRule" xml:space="preserve">
+    <value>保存为规则</value>
+  </data>
+  <data name="GameTools_Cpu_MatchPath" xml:space="preserve">
+    <value>匹配完整的可执行文件路径</value>
+  </data>
+  <data name="GameTools_Cpu_RealtimeWarning" xml:space="preserve">
+    <value>实时优先级可能导致 Windows 无响应。确认后才可应用到此进程。</value>
+  </data>
+  <data name="GameTools_Cpu_RealtimeConfirm" xml:space="preserve">
+    <value>我了解风险</value>
+  </data>
+  <data name="GameTools_Cpu_RealtimeRule" xml:space="preserve">
+    <value>实时优先级仅可手动应用。</value>
+  </data>
+  <data name="GameTools_Cpu_Idle" xml:space="preserve">
+    <value>空闲</value>
+  </data>
+  <data name="GameTools_Cpu_BelowNormal" xml:space="preserve">
+    <value>低于正常</value>
+  </data>
+  <data name="GameTools_Cpu_Normal" xml:space="preserve">
+    <value>正常</value>
+  </data>
+  <data name="GameTools_Cpu_AboveNormal" xml:space="preserve">
+    <value>高于正常</value>
+  </data>
+  <data name="GameTools_Cpu_High" xml:space="preserve">
+    <value>高</value>
+  </data>
+  <data name="GameTools_Cpu_Realtime" xml:space="preserve">
+    <value>实时</value>
+  </data>
+  <data name="GameTools_Cpu_SystemManaged" xml:space="preserve">
+    <value>由系统管理</value>
+  </data>
+  <data name="GameTools_Cpu_Off" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="GameTools_Cpu_On" xml:space="preserve">
+    <value>开启</value>
+  </data>
+  <data name="GameTools_Cpu_LowestMemory" xml:space="preserve">
+    <value>极低</value>
+  </data>
+  <data name="GameTools_Cpu_LowMemory" xml:space="preserve">
+    <value>低</value>
+  </data>
+  <data name="GameTools_Cpu_MediumMemory" xml:space="preserve">
+    <value>中等</value>
+  </data>
+  <data name="GameTools_Cpu_BelowNormalMemory" xml:space="preserve">
+    <value>低于正常</value>
+  </data>
+  <data name="GameTools_Cpu_Topology" xml:space="preserve">
+    <value>逻辑处理器</value>
+  </data>
+  <data name="GameTools_Cpu_Core" xml:space="preserve">
+    <value>核心 {0}</value>
+  </data>
+  <data name="GameTools_Cpu_PerformanceCore" xml:space="preserve">
+    <value>P 核</value>
+  </data>
+  <data name="GameTools_Cpu_EfficiencyCore" xml:space="preserve">
+    <value>E 核</value>
+  </data>
+  <data name="GameTools_Cpu_CpuTile" xml:space="preserve">
+    <value>CPU {0}</value>
+  </data>
+  <data name="GameTools_Cpu_CpuGroup" xml:space="preserve">
+    <value>组 {0}</value>
+  </data>
+  <data name="GameTools_Cpu_NumaNode" xml:space="preserve">
+    <value>NUMA {0}</value>
+  </data>
+  <data name="GameTools_Cpu_CacheGroup" xml:space="preserve">
+    <value>L3/CCD {0}</value>
+  </data>
+  <data name="GameTools_Cpu_TopologyUnavailable" xml:space="preserve">
+    <value>无法从 Windows 读取 CPU 拓扑。</value>
+  </data>
+  <data name="GameTools_Cpu_MultiGroup" xml:space="preserve">
+    <value>此设备有多个处理器组，只能查看 CPU 核心。</value>
+  </data>
+  <data name="GameTools_Cpu_Presets" xml:space="preserve">
+    <value>核心预设</value>
+  </data>
+  <data name="GameTools_Cpu_AllCores" xml:space="preserve">
+    <value>全部核心</value>
+  </data>
+  <data name="GameTools_Cpu_PCores" xml:space="preserve">
+    <value>仅 P 核</value>
+  </data>
+  <data name="GameTools_Cpu_ECores" xml:space="preserve">
+    <value>仅 E 核</value>
+  </data>
+  <data name="GameTools_Cpu_OneThread" xml:space="preserve">
+    <value>每个核心一个线程</value>
+  </data>
+  <data name="GameTools_Cpu_Ccd0" xml:space="preserve">
+    <value>CCD0 · 最大 L3</value>
+  </data>
+  <data name="GameTools_Cpu_Ccd1" xml:space="preserve">
+    <value>CCD1 · 次大 L3</value>
+  </data>
+  <data name="GameTools_Cpu_LeaveFirst" xml:space="preserve">
+    <value>保留第一个核心</value>
+  </data>
+  <data name="GameTools_Cpu_EmptyAffinity" xml:space="preserve">
+    <value>至少选择一个逻辑处理器。</value>
+  </data>
+  <data name="GameTools_Cpu_RuleSaved" xml:space="preserve">
+    <value>已保存规则，下次启动进程时生效。</value>
+  </data>
+  <data name="GameTools_Cpu_RuleSaveError" xml:space="preserve">
+    <value>无法保存 CPU 调度规则。</value>
+  </data>
+  <data name="GameTools_Cpu_DisableAll" xml:space="preserve">
+    <value>停用全部规则</value>
+  </data>
+  <data name="GameTools_Cpu_RuleHelp" xml:space="preserve">
+    <value>Watt Toolkit 运行期间，启用的规则会在进程启动时应用。</value>
+  </data>
+  <data name="GameTools_Cpu_NoRules" xml:space="preserve">
+    <value>选择进程后，可保存其设置或添加模板来创建规则。</value>
+  </data>
+  <data name="GameTools_Cpu_Templates" xml:space="preserve">
+    <value>适用于所选可执行文件的规则模板</value>
+  </data>
+  <data name="GameTools_Cpu_GameTemplate" xml:space="preserve">
+    <value>添加游戏规则 · 优先 P 核 / 最大 L3</value>
+  </data>
+  <data name="GameTools_Cpu_BackgroundTemplate" xml:space="preserve">
+    <value>添加后台规则 · E 核 / EcoQoS</value>
+  </data>
+  <data name="GameTools_Cpu_EnableRule" xml:space="preserve">
+    <value>启用</value>
+  </data>
+  <data name="GameTools_Cpu_DisableRule" xml:space="preserve">
+    <value>停用</value>
+  </data>
+  <data name="GameTools_Cpu_RemoveRule" xml:space="preserve">
+    <value>移除</value>
+  </data>
+  <data name="GameTools_Cpu_PrioritySetting" xml:space="preserve">
+    <value>优先级 {0}</value>
+  </data>
+  <data name="GameTools_Cpu_MemoryUsage" xml:space="preserve">
+    <value>{0:N0} MiB</value>
+  </data>
+  <data name="GameTools_Cpu_AffinitySetting" xml:space="preserve">
+    <value>{0} / {1} 个逻辑处理器</value>
+  </data>
+  <data name="GameTools_Cpu_SavedAffinity" xml:space="preserve">
+    <value>CPU 掩码 0x{0:X}</value>
+  </data>
+  <data name="GameTools_Cpu_EcoSetting" xml:space="preserve">
+    <value>EcoQoS {0}</value>
+  </data>
+  <data name="GameTools_Cpu_NoSettings" xml:space="preserve">
+    <value>请为此规则至少选择一项调度设置。</value>
+  </data>
+  <data name="GameTools_Cpu_Updated" xml:space="preserve">
+    <value>进程调度设置已更新。</value>
+  </data>
+  <data name="GameTools_Cpu_Restored" xml:space="preserve">
+    <value>已恢复默认的调度设置。</value>
+  </data>
+  <data name="GameTools_Cpu_ApplyFailed" xml:space="preserve">
+    <value>无法更改进程调度设置（Windows 错误 {0}）。</value>
+  </data>
+  <data name="GameTools_Cpu_RollbackFailed" xml:space="preserve">
+    <value>Windows 未能完成更改或恢复所有设置。请重新读取进程设置。</value>
+  </data>
+  <data name="GameTools_Cpu_RefreshFailed" xml:space="preserve">
+    <value>无法刷新进程列表。</value>
+  </data>
+  <data name="GameList_Saves_PageTitle" xml:space="preserve"><value>存档管理</value></data>
+  <data name="GameList_Saves_FilterSettings" xml:space="preserve"><value>筛选与设置</value></data>
+  <data name="GameList_Saves_BackupSettings" xml:space="preserve"><value>备份设置</value></data>
+  <data name="GameList_Saves_BatchSelection" xml:space="preserve"><value>批量选择</value></data>
+  <data name="GameList_Saves_FilterWithSavesOrScreenshots" xml:space="preserve"><value>有存档或截图</value></data>
+  <data name="GameList_Saves_FilterWithScreenshots" xml:space="preserve"><value>仅有 Steam 截图</value></data>
+  <data name="GameList_Saves_SortOccupiedSize" xml:space="preserve"><value>总占用大小 ↓</value></data>
+  <data name="GameList_Saves_SortSaveSize" xml:space="preserve"><value>存档大小 ↓</value></data>
+  <data name="GameList_Saves_SortScreenshotSize" xml:space="preserve"><value>截图大小 ↓</value></data>
+  <data name="GameList_Saves_SortRecent" xml:space="preserve"><value>最近修改 ↓</value></data>
+  <data name="GameList_Saves_SortNameAscending" xml:space="preserve"><value>游戏名称 A-Z</value></data>
+  <data name="GameList_Saves_ExpandAll" xml:space="preserve"><value>全部展开</value></data>
+  <data name="GameList_Saves_CollapseAll" xml:space="preserve"><value>全部折叠</value></data>
+  <data name="GameList_Saves_Expand" xml:space="preserve"><value>展开</value></data>
+  <data name="GameList_Saves_Collapse" xml:space="preserve"><value>折叠</value></data>
+  <data name="GameList_Saves_GameSaves" xml:space="preserve"><value>游戏存档</value></data>
+  <data name="GameList_Saves_LocalSaves" xml:space="preserve"><value>本地存档</value></data>
+  <data name="GameList_Saves_SteamScreenshots" xml:space="preserve"><value>Steam 截图</value></data>
+  <data name="GameList_Saves_LocalBackups" xml:space="preserve"><value>本地备份</value></data>
+  <data name="GameList_Saves_SavesLegendCount" xml:space="preserve"><value>{0} 款 · {1} 个文件</value></data>
+  <data name="GameList_Saves_ScreenshotsLegendCount" xml:space="preserve"><value>{0} 款 · {1} 张</value></data>
+  <data name="GameList_Saves_BackupsLegendCount" xml:space="preserve"><value>{0} 份</value></data>
+  <data name="GameList_Saves_OverviewAccountPath" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="GameList_Saves_OverviewSteam" xml:space="preserve"><value>STEAM</value></data>
+  <data name="GameList_Saves_OverviewGameCount" xml:space="preserve"><value>共 {0:N0} 款游戏（{1:N0} 款有存档或截图）</value></data>
+  <data name="GameList_Saves_ScanInstalledProgress" xml:space="preserve"><value>正在扫描已安装游戏 ({0}/{1})…</value></data>
+  <data name="GameList_Saves_ScanBackgroundProgress" xml:space="preserve"><value>后台扫描未安装游戏 ({0}/{1})…</value></data>
+  <data name="GameList_Saves_Stop" xml:space="preserve"><value>停止</value></data>
+  <data name="GameList_Saves_More" xml:space="preserve"><value>更多</value></data>
+  <data name="GameList_Saves_OpenSteamScreenshotsFolder" xml:space="preserve"><value>打开 Steam 截图目录</value></data>
+  <data name="GameList_Saves_OpenScreenshotFolder" xml:space="preserve"><value>打开截图文件夹</value></data>
+  <data name="GameList_Saves_OpenScreenshot" xml:space="preserve"><value>打开截图</value></data>
+  <data name="GameList_Saves_OpenScreenshotFailed" xml:space="preserve"><value>无法打开截图。</value></data>
+  <data name="GameList_Saves_SelectedGames" xml:space="preserve"><value>已选 {0} 款</value></data>
+  <data name="GameList_Saves_CancelSelection" xml:space="preserve"><value>取消选择</value></data>
+  <data name="GameList_Saves_CardMetadata" xml:space="preserve"><value>AppID {0} · 存档 {1} · 截图 {2}（{3} 张）</value></data>
+  <data name="GameList_Saves_ViewScreenshot" xml:space="preserve"><value>查看</value></data>
+  <data name="GameList_Saves_ScreenshotSizeAndCount" xml:space="preserve"><value>{0} · {1} 张</value></data>
+  <data name="GameList_Saves_ShowMoreFiles" xml:space="preserve"><value>再显示 {0} 项…</value></data>
+  <data name="GameList_Saves_ShowMoreScreenshots" xml:space="preserve"><value>再显示 {0} 张…</value></data>
+  <data name="GameList_Saves_FileTreeFailed" xml:space="preserve"><value>无法读取文件树。</value></data>
+  <data name="GameList_Saves_SettingsSaveFailed" xml:space="preserve"><value>无法保存存档设置。</value></data>
+  <data name="GameList_Saves_SaveFolderMenuItem" xml:space="preserve"><value>存档 · {0}</value></data>
+  <data name="GameList_Saves_ScreenshotFolderMenuItem" xml:space="preserve"><value>Steam 截图 · {0}</value></data>
+  <data name="GameList_Saves_CopyComplete" xml:space="preserve"><value>已复制 {0} 款游戏的存档。</value></data>
+  <data name="GameList_Saves_CopyPartial" xml:space="preserve"><value>已复制 {0} 款游戏的存档，{1} 款复制失败。</value></data>
+  <data name="GameList_Saves_CopyFailed" xml:space="preserve"><value>无法复制游戏存档。</value></data>
+  <data name="GameList_Saves_Title" xml:space="preserve"><value>存档</value></data>
+  <data name="GameList_Saves_Description" xml:space="preserve"><value>管理已读取 Steam 游戏的本地存档，统计占用空间并支持备份与快速还原。</value></data>
+  <data name="GameList_Saves_Rescan" xml:space="preserve"><value>重新扫描</value></data>
+  <data name="GameList_Saves_Cancel" xml:space="preserve"><value>取消</value></data>
+  <data name="GameList_Saves_ChangeBackupFolder" xml:space="preserve"><value>更改备份目录</value></data>
+  <data name="GameList_Saves_OpenBackupFolder" xml:space="preserve"><value>打开备份目录</value></data>
+  <data name="GameList_Saves_DiscoveredGames" xml:space="preserve"><value>发现存档游戏</value></data>
+  <data name="GameList_Saves_SavesSize" xml:space="preserve"><value>存档总占用</value></data>
+  <data name="GameList_Saves_BackupSnapshots" xml:space="preserve"><value>本地备份快照</value></data>
+  <data name="GameList_Saves_CurrentBackupFolder" xml:space="preserve"><value>当前备份目录</value></data>
+  <data name="GameList_Saves_DiscoveredFormat" xml:space="preserve"><value>{0} / {1}</value></data>
+  <data name="GameList_Saves_SnapshotMetrics" xml:space="preserve"><value>{0} 份 · {1}</value></data>
+  <data name="GameList_Saves_Change" xml:space="preserve"><value>更改</value></data>
+  <data name="GameList_Saves_Open" xml:space="preserve"><value>打开</value></data>
+  <data name="GameList_Saves_Search" xml:space="preserve"><value>搜索游戏名称或 App ID...</value></data>
+  <data name="GameList_Saves_Account" xml:space="preserve"><value>Steam 账号</value></data>
+  <data name="GameList_Saves_RefreshAccounts" xml:space="preserve"><value>刷新账号</value></data>
+  <data name="GameList_Saves_RefreshAccountsFailed" xml:space="preserve"><value>无法刷新 Steam 账号。</value></data>
+  <data name="GameList_Saves_BackUp" xml:space="preserve"><value>备份</value></data>
+  <data name="GameList_Saves_Filter" xml:space="preserve"><value>筛选游戏</value></data>
+  <data name="GameList_Saves_Sort" xml:space="preserve"><value>排序</value></data>
+  <data name="GameList_Saves_FilterWithSaves" xml:space="preserve"><value>仅有本地存档</value></data>
+  <data name="GameList_Saves_FilterAll" xml:space="preserve"><value>全部已读取游戏</value></data>
+  <data name="GameList_Saves_FilterInstalled" xml:space="preserve"><value>仅已安装</value></data>
+  <data name="GameList_Saves_FilterWithBackups" xml:space="preserve"><value>已有备份</value></data>
+  <data name="GameList_Saves_SortSize" xml:space="preserve"><value>存档大小（从大到小）</value></data>
+  <data name="GameList_Saves_SortModified" xml:space="preserve"><value>最近修改时间</value></data>
+  <data name="GameList_Saves_SortName" xml:space="preserve"><value>游戏名称</value></data>
+  <data name="GameList_Saves_SelectAll" xml:space="preserve"><value>全选有存档游戏</value></data>
+  <data name="GameList_Saves_ClearSelection" xml:space="preserve"><value>清空选择</value></data>
+  <data name="GameList_Saves_BatchBackup" xml:space="preserve"><value>批量备份</value></data>
+  <data name="GameList_Saves_BatchBackupCount" xml:space="preserve"><value>批量备份所选（{0}）</value></data>
+  <data name="GameList_Saves_BatchCopy" xml:space="preserve"><value>复制到其他路径...</value></data>
+  <data name="GameList_Saves_FilteredSummary" xml:space="preserve"><value>共 {0} 款游戏 · {1}</value></data>
+  <data name="GameList_Saves_EmptyGames" xml:space="preserve"><value>未发现 Steam 游戏</value></data>
+  <data name="GameList_Saves_EmptyGamesHint" xml:space="preserve"><value>确认 Steam 已安装且游戏库可访问，然后重新扫描。</value></data>
+  <data name="GameList_Saves_EmptyFilter" xml:space="preserve"><value>没有符合条件的游戏</value></data>
+  <data name="GameList_Saves_EmptyFilterHint" xml:space="preserve"><value>可更改筛选条件或清空搜索。</value></data>
+  <data name="GameList_Saves_SelectGame" xml:space="preserve"><value>选择左侧游戏查看存档路径、占用大小并执行备份或还原。</value></data>
+  <data name="GameList_Saves_BackupBadge" xml:space="preserve"><value>已备份 {0} 份</value></data>
+  <data name="GameList_Saves_CloudCache" xml:space="preserve"><value>云缓存</value></data>
+  <data name="GameList_Saves_AppId" xml:space="preserve"><value>AppID {0}</value></data>
+  <data name="GameList_Saves_GameMetadata" xml:space="preserve"><value>AppID {0} · {1} · {2} 个文件 · {3}</value></data>
+  <data name="GameList_Saves_FileMetadata" xml:space="preserve"><value>{0} · {1} 个文件 · {2}</value></data>
+  <data name="GameList_Saves_SizeAndFiles" xml:space="preserve"><value>{0} · {1} 个文件</value></data>
+  <data name="GameList_Saves_LocationCount" xml:space="preserve"><value>{0} 个位置</value></data>
+  <data name="GameList_Saves_NoLocations" xml:space="preserve"><value>暂无已知存档位置</value></data>
+  <data name="GameList_Saves_Unavailable" xml:space="preserve"><value>--</value></data>
+  <data name="GameList_Saves_Installed" xml:space="preserve"><value>已安装</value></data>
+  <data name="GameList_Saves_NotInstalled" xml:space="preserve"><value>未安装</value></data>
+  <data name="GameList_Saves_QuickBackup" xml:space="preserve"><value>一键备份</value></data>
+  <data name="GameList_Saves_QuickBackupHint" xml:space="preserve"><value>一键备份到当前备份目录</value></data>
+  <data name="GameList_Saves_BackupElsewhere" xml:space="preserve"><value>备份到其他路径...</value></data>
+  <data name="GameList_Saves_OpenSaveFolder" xml:space="preserve"><value>打开存档文件夹</value></data>
+  <data name="GameList_Saves_ChooseSaveFolder" xml:space="preserve"><value>选择要打开的存档文件夹</value></data>
+  <data name="GameList_Saves_RestoreExternal" xml:space="preserve"><value>从外部路径还原...</value></data>
+  <data name="GameList_Saves_Locations" xml:space="preserve"><value>存档位置与大小</value></data>
+  <data name="GameList_Saves_SourceRule" xml:space="preserve"><value>Steam 规则</value></data>
+  <data name="GameList_Saves_SourceCloud" xml:space="preserve"><value>Steam 云本地目录</value></data>
+  <data name="GameList_Saves_Recursive" xml:space="preserve"><value>递归</value></data>
+  <data name="GameList_Saves_Pattern" xml:space="preserve"><value>匹配 {0}</value></data>
+  <data name="GameList_Saves_PathUnresolved" xml:space="preserve"><value>无法解析存档路径</value></data>
+  <data name="GameList_Saves_LocationMissing" xml:space="preserve"><value>未找到</value></data>
+  <data name="GameList_Saves_LocationEmpty" xml:space="preserve"><value>空目录</value></data>
+  <data name="GameList_Saves_LocationDenied" xml:space="preserve"><value>无法访问</value></data>
+  <data name="GameList_Saves_LocationUnresolved" xml:space="preserve"><value>路径未解析</value></data>
+  <data name="GameList_Saves_OpenFolder" xml:space="preserve"><value>打开文件夹</value></data>
+  <data name="GameList_Saves_CopyPath" xml:space="preserve"><value>复制路径</value></data>
+  <data name="GameList_Saves_Backups" xml:space="preserve"><value>备份记录与快速还原</value></data>
+  <data name="GameList_Saves_SnapshotCount" xml:space="preserve"><value>{0} 份快照</value></data>
+  <data name="GameList_Saves_Refresh" xml:space="preserve"><value>刷新</value></data>
+  <data name="GameList_Saves_EmptyBackups" xml:space="preserve"><value>暂无此游戏的本地备份，点击上方「一键备份」创建。</value></data>
+  <data name="GameList_Saves_AutoBackupBadge" xml:space="preserve"><value>还原前自动备份</value></data>
+  <data name="GameList_Saves_QuickRestore" xml:space="preserve"><value>快速还原</value></data>
+  <data name="GameList_Saves_Delete" xml:space="preserve"><value>删除</value></data>
+  <data name="GameList_Saves_RestoreTitle" xml:space="preserve"><value>还原游戏存档</value></data>
+  <data name="GameList_Saves_RestoreWarning" xml:space="preserve"><value>还原前请关闭游戏并完成 Steam 云同步。还原会覆盖目标位置中的同名文件。</value></data>
+  <data name="GameList_Saves_RestoreSnapshotInfo" xml:space="preserve"><value>{0} · 备份于 {1}</value></data>
+  <data name="GameList_Saves_RestoreTargets" xml:space="preserve"><value>还原到以下目录</value></data>
+  <data name="GameList_Saves_RestoreSource" xml:space="preserve"><value>来源目录</value></data>
+  <data name="GameList_Saves_RestoreChooseTarget" xml:space="preserve"><value>选择要还原到的存档目录</value></data>
+  <data name="GameList_Saves_RestoreAutoBackup" xml:space="preserve"><value>还原前自动备份当前存档</value></data>
+  <data name="GameList_Saves_RestoreConfirm" xml:space="preserve"><value>还原</value></data>
+  <data name="GameList_Saves_RestoreNoTarget" xml:space="preserve"><value>此游戏没有可用于还原的存档目录。</value></data>
+  <data name="GameList_Saves_SnapshotInvalid" xml:space="preserve"><value>所选备份快照无效或格式不受支持。</value></data>
+  <data name="GameList_Saves_SnapshotWrongGame" xml:space="preserve"><value>所选快照属于其他游戏。</value></data>
+  <data name="GameList_Saves_DeleteTitle" xml:space="preserve"><value>删除本地备份</value></data>
+  <data name="GameList_Saves_DeleteConfirm" xml:space="preserve"><value>要永久删除「{0}」在 {1} 创建的备份吗？</value></data>
+  <data name="GameList_Saves_Scanning" xml:space="preserve"><value>正在读取 Steam 游戏和存档位置…</value></data>
+  <data name="GameList_Saves_ScanningProgress" xml:space="preserve"><value>正在扫描 {0} / {1} · {2}</value></data>
+  <data name="GameList_Saves_ScanCancelled" xml:space="preserve"><value>已取消扫描。</value></data>
+  <data name="GameList_Saves_ScanFinished" xml:space="preserve"><value>已扫描 {0} 款游戏，找到 {1} 款有本地存档。</value></data>
+  <data name="GameList_Saves_ScanFailed" xml:space="preserve"><value>无法扫描游戏存档。</value></data>
+  <data name="GameList_Saves_BackingUp" xml:space="preserve"><value>正在备份游戏存档…</value></data>
+  <data name="GameList_Saves_BackupProgress" xml:space="preserve"><value>已处理 {0} / {1} 款游戏 · {2}</value></data>
+  <data name="GameList_Saves_BackupComplete" xml:space="preserve"><value>已备份 {0} 款游戏的存档。</value></data>
+  <data name="GameList_Saves_BackupPartial" xml:space="preserve"><value>已备份 {0} 款游戏，{1} 款备份失败。</value></data>
+  <data name="GameList_Saves_BackupFailed" xml:space="preserve"><value>无法备份游戏存档。</value></data>
+  <data name="GameList_Saves_OperationWarnings" xml:space="preserve"><value>操作已完成，但部分文件需要检查。</value></data>
+  <data name="GameList_Saves_Restoring" xml:space="preserve"><value>正在还原游戏存档…</value></data>
+  <data name="GameList_Saves_RestoreComplete" xml:space="preserve"><value>已还原 {0} 个存档文件。</value></data>
+  <data name="GameList_Saves_RestoreFailed" xml:space="preserve"><value>无法还原游戏存档。</value></data>
+  <data name="GameList_Saves_RestorePartial" xml:space="preserve"><value>还原已停止，已写入 {0} 个存档文件。</value></data>
+  <data name="GameList_Saves_Refreshing" xml:space="preserve"><value>正在读取本地备份…</value></data>
+  <data name="GameList_Saves_RefreshComplete" xml:space="preserve"><value>已刷新备份记录。</value></data>
+  <data name="GameList_Saves_RefreshFailed" xml:space="preserve"><value>无法刷新备份记录。</value></data>
+  <data name="GameList_Saves_Deleting" xml:space="preserve"><value>正在删除备份…</value></data>
+  <data name="GameList_Saves_DeleteComplete" xml:space="preserve"><value>已删除备份。</value></data>
+  <data name="GameList_Saves_DeleteFailed" xml:space="preserve"><value>无法删除备份。</value></data>
+  <data name="GameList_Saves_BackupFolderUpdated" xml:space="preserve"><value>已更改备份目录。</value></data>
+  <data name="GameList_Saves_BackupFolderFailed" xml:space="preserve"><value>无法更改备份目录。</value></data>
+  <data name="GameList_Saves_OpenFolderFailed" xml:space="preserve"><value>无法打开文件夹。</value></data>
+  <data name="GameList_Saves_FolderPickerFailed" xml:space="preserve"><value>无法选择本地文件夹。</value></data>
+  <data name="GameList_Saves_PathCopied" xml:space="preserve"><value>已复制路径。</value></data>
+  <data name="GameList_Saves_CopyPathFailed" xml:space="preserve"><value>无法复制路径。</value></data>
+  <data name="GameList_Saves_ConfirmationFailed" xml:space="preserve"><value>无法显示确认对话框。</value></data>
+  <data name="GameList_Saves_DateTimeFormat" xml:space="preserve"><value>yyyy-MM-dd HH:mm:ss</value></data>
+  <data name="GameList_Saves_BytesFormat" xml:space="preserve"><value>{0} B</value></data>
+  <data name="GameList_Saves_KilobytesFormat" xml:space="preserve"><value>{0:0.##} KB</value></data>
+  <data name="GameList_Saves_MegabytesFormat" xml:space="preserve"><value>{0:0.##} MB</value></data>
+  <data name="GameList_Saves_GigabytesFormat" xml:space="preserve"><value>{0:0.##} GB</value></data>
+  <data name="GameList_Saves_TerabytesFormat" xml:space="preserve"><value>{0:0.##} TB</value></data>
+  <data name="GameTools_Cpu_PerformanceCores" xml:space="preserve"><value>性能核（P 核）</value></data>
+  <data name="GameTools_Cpu_EfficiencyCores" xml:space="preserve"><value>能效核（E 核）</value></data>
+  <data name="GameTools_Cpu_ChooseProcess" xml:space="preserve"><value>选择进程</value></data>
+  <data name="GameTools_Cpu_Description" xml:space="preserve"><value>调整进程优先级、CPU 核心和自动调度规则。</value></data>
+  <data name="Script_AddScript" xml:space="preserve"><value>添加脚本</value></data>
+  <data name="Script_AddFromUrl" xml:space="preserve"><value>从链接添加</value></data>
+  <data name="Script_ImportLocal" xml:space="preserve"><value>导入本地</value></data>
+  <data name="Script_CheckUpdates" xml:space="preserve"><value>检查更新</value></data>
+  <data name="Script_CheckingUpdates" xml:space="preserve"><value>正在检查更新…</value></data>
+  <data name="Script_UpdateAll" xml:space="preserve"><value>全部更新</value></data>
+  <data name="Script_OpenDirectory" xml:space="preserve"><value>打开脚本目录</value></data>
+  <data name="Script_QuickPastePlaceholder" xml:space="preserve"><value>粘贴脚本链接（支持 .user.js、ScriptCat、Greasy Fork 页面）</value></data>
+  <data name="Script_Paste" xml:space="preserve"><value>粘贴</value></data>
+  <data name="Script_InspectAndAdd" xml:space="preserve"><value>检查并添加</value></data>
+  <data name="Script_GetScriptsFrom" xml:space="preserve"><value>获取脚本：</value></data>
+  <data name="Script_Source_Workshop" xml:space="preserve"><value>脚本工坊</value></data>
+  <data name="Script_Source_ScriptCat" xml:space="preserve"><value>ScriptCat</value></data>
+  <data name="Script_Source_GreasyFork" xml:space="preserve"><value>Greasy Fork</value></data>
+  <data name="Script_Source_ExternalUrl" xml:space="preserve"><value>外部链接</value></data>
+  <data name="Script_Source_LocalFile" xml:space="preserve"><value>本地文件</value></data>
+  <data name="Script_Source_Basics" xml:space="preserve"><value>基础脚本</value></data>
+  <data name="Script_OpenScriptCatTip" xml:space="preserve"><value>前往 ScriptCat 脚本站 (https://scriptcat.org/zh-CN)</value></data>
+  <data name="Script_OpenGreasyForkTip" xml:space="preserve"><value>前往 Greasy Fork 脚本站 (https://greasyfork.org/)</value></data>
+  <data name="Script_ServiceEnabled" xml:space="preserve"><value>已启用</value></data>
+  <data name="Script_ServiceDisabled" xml:space="preserve"><value>未启用</value></data>
+  <data name="Script_TotalCountFormat" xml:space="preserve"><value>共 {0} 个脚本</value></data>
+  <data name="Script_EnabledCountFormat" xml:space="preserve"><value>已启用 {0} 个</value></data>
+  <data name="Script_UpdatesCountFormat" xml:space="preserve"><value>{0} 个可更新</value></data>
+  <data name="Script_SearchPlaceholder" xml:space="preserve"><value>搜索脚本名称、作者、说明或匹配域名…</value></data>
+  <data name="Script_Filter_All" xml:space="preserve"><value>全部</value></data>
+  <data name="Script_Filter_Enabled" xml:space="preserve"><value>已启用</value></data>
+  <data name="Script_Filter_Disabled" xml:space="preserve"><value>已禁用</value></data>
+  <data name="Script_Filter_Updatable" xml:space="preserve"><value>可更新</value></data>
+  <data name="Script_ClearFilter" xml:space="preserve"><value>清除筛选</value></data>
+  <data name="Script_NoMatchTitle" xml:space="preserve"><value>没有匹配的脚本</value></data>
+  <data name="Script_NoMatchHint" xml:space="preserve"><value>尝试调整搜索关键词或切换筛选条件。</value></data>
+  <data name="Script_EmptyTitle" xml:space="preserve"><value>尚未添加任何脚本</value></data>
+  <data name="Script_EmptyHint" xml:space="preserve"><value>你可以直接粘贴脚本链接、导入本地 .user.js 文件，或前往脚本工坊、ScriptCat、Greasy Fork 获取脚本。</value></data>
+  <data name="Script_UpdateAvailableBanner" xml:space="preserve"><value>发现 {0} 个脚本有新版本可用，建议及时更新。</value></data>
+  <data name="Script_ProxyRestartHint" xml:space="preserve"><value>网络加速运行中，脚本或生效范围变更将在重新启动加速后生效。</value></data>
+  <data name="Script_ScopeEmptyWarning" xml:space="preserve"><value>已开启按 UA 限制生效范围，但尚未勾选任何浏览器预设或添加自定义规则，脚本将不会注入任何网页。</value></data>
+  <data name="Script_ViewRules" xml:space="preserve"><value>规则详情</value></data>
+  <data name="Script_CheckSingleUpdate" xml:space="preserve"><value>检查更新</value></data>
+  <data name="Script_UpdateNow" xml:space="preserve"><value>更新</value></data>
+  <data name="Script_UpdateToVersionFormat" xml:space="preserve"><value>更新至 v{0}</value></data>
+  <data name="Script_NewVersionBadgeFormat" xml:space="preserve"><value>新版本 v{0}</value></data>
+  <data name="Script_MatchRulesSummaryFormat" xml:space="preserve"><value>匹配 {0} 条规则</value></data>
+  <data name="Script_NoMatchRules" xml:space="preserve"><value>未配置匹配规则</value></data>
+  <data name="Script_CopyUpdateLink" xml:space="preserve"><value>复制脚本链接</value></data>
+  <data name="Script_UpdateStatus_Latest" xml:space="preserve"><value>已是最新</value></data>
+  <data name="Script_UpdateStatus_Updatable" xml:space="preserve"><value>可更新至 v{0}</value></data>
+  <data name="Script_UpdateStatus_NoRemoteUrl" xml:space="preserve"><value>无远程更新地址</value></data>
+  <data name="Script_UpdateStatus_Failed" xml:space="preserve"><value>检查更新失败</value></data>
+  <data name="Script_UpdateCheckSummary_Found" xml:space="preserve"><value>检查完成：发现 {0} 个可更新脚本</value></data>
+  <data name="Script_UpdateCheckSummary_AllLatest" xml:space="preserve"><value>检查完成：所有支持远程更新的脚本均已是最新版本</value></data>
+  <data name="Script_UpdateCheckSummary_PartialFail" xml:space="preserve"><value>检查完成：发现 {0} 个可更新，{1} 个检查失败</value></data>
+  <data name="Script_UpdateCheckSummary_NoUpdatable" xml:space="preserve"><value>当前没有支持远程检查更新的脚本</value></data>
+  <data name="Script_UpdateAllComplete" xml:space="preserve"><value>已完成 {0} 个脚本的更新</value></data>
+  <data name="Script_UpdateAllPartial" xml:space="preserve"><value>已更新 {0} 个脚本，{1} 个更新失败</value></data>
+  <data name="Script_Settings_General" xml:space="preserve"><value>常规设置</value></data>
+  <data name="Script_Settings_ScopeSection" xml:space="preserve"><value>生效范围（User-Agent）</value></data>
+  <data name="Script_Settings_ScopeHint" xml:space="preserve"><value>控制脚本仅在指定浏览器或客户端的网页请求中注入。</value></data>
+  <data name="Script_Settings_ScopeModeAll" xml:space="preserve"><value>所有浏览器与客户端（不限制 UA）</value></data>
+  <data name="Script_Settings_ScopeModeSelected" xml:space="preserve"><value>仅在指定浏览器 / UA 中生效</value></data>
+  <data name="Script_Settings_Presets" xml:space="preserve"><value>浏览器预选项</value></data>
+  <data name="Script_Settings_Preset_Steam" xml:space="preserve"><value>Steam 内置浏览器</value></data>
+  <data name="Script_Settings_Preset_SteamDesc" xml:space="preserve"><value>匹配包含 &quot;Valve Steam&quot; 的 Steam 客户端内置浏览器</value></data>
+  <data name="Script_Settings_Preset_Chrome" xml:space="preserve"><value>Google Chrome</value></data>
+  <data name="Script_Settings_Preset_ChromeDesc" xml:space="preserve"><value>匹配 Chrome 浏览器 UA（自动排除 Edge 与 Steam 内置浏览器）</value></data>
+  <data name="Script_Settings_Preset_Edge" xml:space="preserve"><value>Microsoft Edge</value></data>
+  <data name="Script_Settings_Preset_EdgeDesc" xml:space="preserve"><value>匹配 Edge 浏览器 UA（Edg/、EdgA/、EdgiOS/）</value></data>
+  <data name="Script_Settings_CustomUa" xml:space="preserve"><value>自定义 User-Agent 规则</value></data>
+  <data name="Script_Settings_CustomUaHint" xml:space="preserve"><value>支持关键词（如 Firefox/）、通配符（如 *MyApp*）或正则（如 /Safari\/605/i）。命中任意预选项或自定义规则即生效。</value></data>
+  <data name="Script_Settings_CustomUaPlaceholder" xml:space="preserve"><value>输入 UA 关键词、通配符或 /正则/</value></data>
+  <data name="Script_Settings_CustomUaAdd" xml:space="preserve"><value>添加</value></data>
+  <data name="Script_Settings_CustomUaEmpty" xml:space="preserve"><value>尚未添加自定义 UA 规则</value></data>
+  <data name="Script_Settings_CustomUaDuplicate" xml:space="preserve"><value>该 UA 规则已存在</value></data>
+  <data name="Script_Settings_CustomUaInvalidRegex" xml:space="preserve"><value>正则表达式无效：{0}</value></data>
+  <data name="Script_Settings_UaTester" xml:space="preserve"><value>UA 匹配测试</value></data>
+  <data name="Script_Settings_UaTesterPlaceholder" xml:space="preserve"><value>输入或粘贴 User-Agent 测试当前规则是否生效…</value></data>
+  <data name="Script_Settings_UaTesterMatch" xml:space="preserve"><value>匹配成功：将会注入脚本（{0}）</value></data>
+  <data name="Script_Settings_UaTesterNoMatch" xml:space="preserve"><value>未匹配：不会注入脚本</value></data>
+  <data name="Script_Settings_ResetScope" xml:space="preserve"><value>重置为全部浏览器生效</value></data>
+  <data name="Script_Settings_QuickLinks" xml:space="preserve"><value>快捷入口</value></data>
+  <data name="Script_ScopeSummary_All" xml:space="preserve"><value>生效范围：全部浏览器</value></data>
+  <data name="Script_ScopeSummary_RestrictedFormat" xml:space="preserve"><value>生效范围：{0}</value></data>
+  <data name="Script_ScopeSummary_None" xml:space="preserve"><value>生效范围：未选择（不生效）</value></data>
+  <data name="Script_ScopeSummary_CustomCountFormat" xml:space="preserve"><value>自定义 UA ({0})</value></data>
+  <data name="Script_Inspect_DialogTitleAdd" xml:space="preserve"><value>添加脚本与规则检查</value></data>
+  <data name="Script_Inspect_DialogTitleView" xml:space="preserve"><value>规则详情</value></data>
+  <data name="Script_Inspect_UrlLabel" xml:space="preserve"><value>脚本链接</value></data>
+  <data name="Script_Inspect_FetchButton" xml:space="preserve"><value>拉取并检查规则</value></data>
+  <data name="Script_Inspect_SwitchLocalButton" xml:space="preserve"><value>选择本地文件</value></data>
+  <data name="Script_Inspect_Fetching" xml:space="preserve"><value>正在获取并解析脚本规则…</value></data>
+  <data name="Script_Inspect_ReadyHint" xml:space="preserve"><value>粘贴脚本链接并点击“拉取并检查规则”，或点击“选择本地文件”导入脚本；添加前将列出全部匹配规则、排除规则、申请权限与依赖详情。</value></data>
+  <data name="Script_Inspect_ConfirmAdd" xml:space="preserve"><value>确认添加脚本</value></data>
+  <data name="Script_Inspect_ConfirmUpgrade" xml:space="preserve"><value>确认覆盖更新</value></data>
+  <data name="Script_Inspect_EnableAfterAdd" xml:space="preserve"><value>添加后立即启用</value></data>
+  <data name="Script_Inspect_CompileRequires" xml:space="preserve"><value>编译并打包外部依赖 (@require)</value></data>
+  <data name="Script_Inspect_SectionOverview" xml:space="preserve"><value>脚本概览</value></data>
+  <data name="Script_Inspect_SectionMatchRules" xml:space="preserve"><value>生效匹配规则 (@match / @include)</value></data>
+  <data name="Script_Inspect_SectionExcludeRules" xml:space="preserve"><value>排除规则 (@exclude)</value></data>
+  <data name="Script_Inspect_SectionPermissions" xml:space="preserve"><value>权限与跨域声明 (@grant / @connect)</value></data>
+  <data name="Script_Inspect_SectionRequires" xml:space="preserve"><value>外部依赖脚本 (@require)</value></data>
+  <data name="Script_Inspect_SectionLinks" xml:space="preserve"><value>来源与更新信息</value></data>
+  <data name="Script_Inspect_SectionRawHeader" xml:space="preserve"><value>原始元数据头 (==UserScript==)</value></data>
+  <data name="Script_Inspect_LabelAuthor" xml:space="preserve"><value>作者</value></data>
+  <data name="Script_Inspect_LabelVersion" xml:space="preserve"><value>版本</value></data>
+  <data name="Script_Inspect_LabelRunAt" xml:space="preserve"><value>执行时机</value></data>
+  <data name="Script_Inspect_LabelSize" xml:space="preserve"><value>文件大小</value></data>
+  <data name="Script_Inspect_LabelSource" xml:space="preserve"><value>来源</value></data>
+  <data name="Script_Inspect_LabelHomepage" xml:space="preserve"><value>脚本主页</value></data>
+  <data name="Script_Inspect_LabelDownloadUrl" xml:space="preserve"><value>下载地址</value></data>
+  <data name="Script_Inspect_LabelUpdateUrl" xml:space="preserve"><value>更新地址</value></data>
+  <data name="Script_Inspect_None" xml:space="preserve"><value>无</value></data>
+  <data name="Script_Inspect_BadgeNew" xml:space="preserve"><value>新安装</value></data>
+  <data name="Script_Inspect_BadgeUpgradeFormat" xml:space="preserve"><value>将更新已安装版本 v{0} → v{1}</value></data>
+  <data name="Script_Inspect_BadgeReplaceFormat" xml:space="preserve"><value>将覆盖已安装脚本（当前 v{0}）</value></data>
+  <data name="Script_Inspect_Warn_NoHeaderTitle" xml:space="preserve"><value>未检测到标准 UserScript 元数据头</value></data>
+  <data name="Script_Inspect_Warn_NoHeaderDetail" xml:space="preserve"><value>文件缺少 // ==UserScript== 头部注释，无法识别名称与匹配规则，无法直接添加。</value></data>
+  <data name="Script_Inspect_Warn_NoMatchTitle" xml:space="preserve"><value>未声明任何匹配规则</value></data>
+  <data name="Script_Inspect_Warn_NoMatchDetail" xml:space="preserve"><value>脚本不包含 @match 或 @include 规则，添加后不会自动注入到任何网页。</value></data>
+  <data name="Script_Inspect_Warn_BroadMatchTitle" xml:space="preserve"><value>包含全站匹配规则</value></data>
+  <data name="Script_Inspect_Warn_BroadMatchDetail" xml:space="preserve"><value>检测到类似 *://*/* 的宽泛匹配规则，该脚本会在所有被代理的网页中执行，请确认来源可信。</value></data>
+  <data name="Script_Inspect_Warn_HighPrivGrantTitle" xml:space="preserve"><value>脚本申请了扩展 API 权限</value></data>
+  <data name="Script_Inspect_Warn_HighPrivGrantDetail" xml:space="preserve"><value>检测到 {0} 等权限声明，请确认来源可信；部分油猴 API 依赖基础脚本 GM.js。</value></data>
+  <data name="Script_Inspect_Warn_NoUpdateUrlTitle" xml:space="preserve"><value>未包含远程更新地址</value></data>
+  <data name="Script_Inspect_Warn_NoUpdateUrlDetail" xml:space="preserve"><value>该脚本未声明 @updateURL 或 @downloadURL，后续可能无法自动检查远程更新。</value></data>
+  <data name="Script_Inspect_Warn_InvalidUrl" xml:space="preserve"><value>请输入有效的 HTTP 或 HTTPS 脚本链接。</value></data>
+  <data name="Script_Inspect_Warn_FetchFailed" xml:space="preserve"><value>无法获取脚本内容：{0}</value></data>
+  <data name="Script_Store_ExternalHint" xml:space="preserve"><value>除了内置脚本工坊，你也可以直接前往 ScriptCat 或 Greasy Fork 寻找脚本，复制链接回到脚本页粘贴添加。</value></data>
+  <data name="Script_ActiveScripts_Empty" xml:space="preserve"><value>当前未启用任何代理脚本</value></data>
+  <data name="Script_ActiveScripts_Header" xml:space="preserve"><value>当前生效的脚本</value></data>
+  <data name="Script_OpenHomepage" xml:space="preserve"><value>打开脚本主页</value></data>
+  <data name="Script_Store_Filter_NotInstalled" xml:space="preserve"><value>未安装</value></data>
+  <data name="Script_Store_Filter_Installed" xml:space="preserve"><value>已安装</value></data>
+  <data name="Script_Store_CountFormat" xml:space="preserve"><value>共 {0} 个脚本 · 已安装 {1} 个</value></data>
+  <data name="Script_Store_LoadFailed" xml:space="preserve"><value>加载脚本工坊失败，请点击重试。</value></data>
+  <data name="GameList_LayoutList" xml:space="preserve"><value>列表视图</value></data>
+  <data name="GameList_LayoutCompactGrid" xml:space="preserve"><value>详细视图</value></data>
+  <data name="GameList_LayoutGrid" xml:space="preserve"><value>网格视图</value></data>
+  <data name="GameList_SortLabel" xml:space="preserve"><value>排序</value></data>
+  <data name="GameList_SortByName" xml:space="preserve"><value>名称</value></data>
+  <data name="GameList_SortByAppId" xml:space="preserve"><value>App ID</value></data>
+  <data name="GameList_SortBySize" xml:space="preserve"><value>磁盘占用</value></data>
+  <data name="GameList_SortByLastUpdated" xml:space="preserve"><value>最后更新</value></data>
+  <data name="GameList_AppDetail" xml:space="preserve"><value>游戏详情</value></data>
+  <data name="GameList_ViewDetails" xml:space="preserve"><value>查看详情</value></data>
+  <data name="GameList_BasicInfo" xml:space="preserve"><value>基本信息</value></data>
+  <data name="GameList_StorageInfo" xml:space="preserve"><value>安装与存储</value></data>
+  <data name="GameList_CloudArchiveInfo" xml:space="preserve"><value>Steam 云存档</value></data>
+  <data name="GameList_QuickActions" xml:space="preserve"><value>快捷操作</value></data>
+  <data name="GameList_AppType" xml:space="preserve"><value>类型</value></data>
+  <data name="GameList_InstallStatus" xml:space="preserve"><value>安装状态</value></data>
+  <data name="GameList_OriginalName" xml:space="preserve"><value>原始名称</value></data>
+  <data name="GameList_CloudArchiveSupported" xml:space="preserve"><value>支持云存档</value></data>
+  <data name="GameList_CloudArchiveUnsupported" xml:space="preserve"><value>不支持云存档</value></data>
+  <data name="GameList_ParentAppId" xml:space="preserve"><value>父级 App ID</value></data>
+  <data name="GameList_ChildAppCount" xml:space="preserve"><value>子应用 / DLC 数量</value></data>
+  <data name="GameList_CopyAppId" xml:space="preserve"><value>复制 App ID</value></data>
+  <data name="GameList_LocalizedNames" xml:space="preserve"><value>多语言名称</value></data>
+  <data name="GameList_CopyName" xml:space="preserve"><value>复制名称</value></data>
+  <data name="GameList_CopyAllLocalizedNames" xml:space="preserve"><value>复制全部</value></data>
+  <data name="GameList_DefaultName" xml:space="preserve"><value>默认名称</value></data>
+  <data name="GameAccelerator_AddGame" xml:space="preserve"><value>添加游戏</value></data>
+  <data name="GameAccelerator_AddGameSubtitle" xml:space="preserve"><value>浏览热门、Steam 或全量游戏库，点击添加后再决定是否加速</value></data>
+  <data name="GameAccelerator_SearchMyGamesPlaceholder" xml:space="preserve"><value>搜索我的游戏（支持名称或拼音）...</value></data>
+  <data name="GameAccelerator_SearchLibraryPlaceholder" xml:space="preserve"><value>搜索全库游戏名称或拼音首字母...</value></data>
+  <data name="GameAccelerator_Filter_All" xml:space="preserve"><value>全部</value></data>
+  <data name="GameAccelerator_Filter_Recent" xml:space="preserve"><value>最近加速</value></data>
+  <data name="GameAccelerator_View_Card" xml:space="preserve"><value>卡片</value></data>
+  <data name="GameAccelerator_View_List" xml:space="preserve"><value>列表</value></data>
+  <data name="GameAccelerator_Library_Hot" xml:space="preserve"><value>热门游戏</value></data>
+  <data name="GameAccelerator_Library_Steam" xml:space="preserve"><value>Steam 游戏</value></data>
+  <data name="GameAccelerator_Library_All" xml:space="preserve"><value>全部游戏库</value></data>
+  <data name="GameAccelerator_Library_HideAdded" xml:space="preserve"><value>仅看未添加</value></data>
+  <data name="GameAccelerator_Library_Add" xml:space="preserve"><value>添加</value></data>
+  <data name="GameAccelerator_Library_Added" xml:space="preserve"><value>已添加</value></data>
+  <data name="GameAccelerator_Library_AddAndAccelerate" xml:space="preserve"><value>添加并加速</value></data>
+  <data name="GameAccelerator_Library_CountFormat" xml:space="preserve"><value>当前显示 {0} 款 · 共 {1} 款 · 已添加 {2} 款</value></data>
+  <data name="GameAccelerator_Library_EmptySearch" xml:space="preserve"><value>没有找到匹配的游戏</value></data>
+  <data name="GameAccelerator_Library_EmptySearchHint" xml:space="preserve"><value>可切换「全部游戏库」或更换关键词与拼音首字母重试。</value></data>
+  <data name="GameAccelerator_Library_TagHot" xml:space="preserve"><value>热门</value></data>
+  <data name="GameAccelerator_Library_TagSteam" xml:space="preserve"><value>Steam</value></data>
+  <data name="GameAccelerator_MyGames_SummaryFormat" xml:space="preserve"><value>我的游戏 · 共 {0} 款</value></data>
+  <data name="GameAccelerator_MyGames_SearchSummaryFormat" xml:space="preserve"><value>搜索「{0}」找到 {1} / {2} 款</value></data>
+  <data name="GameAccelerator_MyGames_EmptyTitle" xml:space="preserve"><value>还没有添加任何加速游戏</value></data>
+  <data name="GameAccelerator_MyGames_EmptyDesc" xml:space="preserve"><value>从游戏库中挑选你常玩的 Steam 或热门联机游戏，添加后即可选择区服并一键加速。</value></data>
+  <data name="GameAccelerator_MyGames_AddFromLibrary" xml:space="preserve"><value>从游戏库添加游戏</value></data>
+  <data name="GameAccelerator_MyGames_QuickPickLabel" xml:space="preserve"><value>热门快速添加：</value></data>
+  <data name="GameAccelerator_MyGames_NoMatchTitle" xml:space="preserve"><value>我的游戏中没有匹配项</value></data>
+  <data name="GameAccelerator_MyGames_NoMatchDesc" xml:space="preserve"><value>你可以清空筛选条件，或直接前往全量游戏库搜索并添加该游戏。</value></data>
+  <data name="GameAccelerator_MyGames_SearchInLibrary" xml:space="preserve"><value>去游戏库搜索</value></data>
+  <data name="GameAccelerator_ClearFilter" xml:space="preserve"><value>清空筛选</value></data>
+  <data name="GameAccelerator_AreaButton" xml:space="preserve"><value>区服</value></data>
+  <data name="GameAccelerator_AreaNotSelected" xml:space="preserve"><value>未选择区服 · 点击配置</value></data>
+  <data name="GameAccelerator_Status_Accelerated" xml:space="preserve"><value>已加速</value></data>
+  <data name="GameAccelerator_Status_Connecting" xml:space="preserve"><value>正在连接加速节点...</value></data>
+  <data name="GameAccelerator_OneClickAccelerate" xml:space="preserve"><value>一键加速</value></data>
+  <data name="GameAccelerator_AreaPicker_SearchPlaceholder" xml:space="preserve"><value>筛选区服或节点名称...</value></data>
+  <data name="GameAccelerator_AreaPicker_AreasHeader" xml:space="preserve"><value>区服</value></data>
+  <data name="GameAccelerator_AreaPicker_ServersHeader" xml:space="preserve"><value>加速节点</value></data>
+  <data name="GameAccelerator_AreaPicker_ServersCountFormat" xml:space="preserve"><value>{0} · 可选节点 ({1})</value></data>
+  <data name="GameAccelerator_AreaPicker_SelectedFormat" xml:space="preserve"><value>已选：{0}</value></data>
+  <data name="GameAccelerator_AreaPicker_NoneSelected" xml:space="preserve"><value>请选择一个区服</value></data>
+  <data name="GameAccelerator_AreaPicker_SaveOnly" xml:space="preserve"><value>仅保存区服</value></data>
+  <data name="GameAccelerator_AreaPicker_ConfirmAccelerate" xml:space="preserve"><value>确认并加速</value></data>
+  <data name="GameAccelerator_AreaPicker_NoServersHint" xml:space="preserve"><value>该区服将自动分配最优节点，无需手动选择子节点。</value></data>
+  <data name="GameAccelerator_AreaSavedToast" xml:space="preserve"><value>已保存加速区服设置</value></data>
+  <data name="GameAccelerator_AreaPicker_NoMatch" xml:space="preserve"><value>没有找到匹配的区服或节点</value></data>
+  <data name="Settings_General_SkipUacPrompt" xml:space="preserve"><value>跳过 UAC 提示</value></data>
+  <data name="Settings_General_SkipUacPrompt_Tip" xml:space="preserve"><value>通过计划任务启动，减少 UAC 弹窗提示</value></data>
+  <data name="Settings_General_SkipUacPrompt_Fail" xml:space="preserve"><value>配置跳过 UAC 计划任务失败，请确认当前以管理员权限运行且 Windows 任务计划程序服务正常</value></data>
 </root>

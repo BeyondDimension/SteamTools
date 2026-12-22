@@ -8,32 +8,18 @@ namespace BD.WTTS.Services.Implementation;
 /// <summary>
 /// 证书服务
 /// </summary>
-sealed class CertService
+sealed class CertService : IDisposable
 {
-    readonly IMemoryCache serverCertCache;
-    readonly ILogger<CertService> logger;
+    readonly object caLock = new();
+    readonly MemoryCache serverCertCache = new(new MemoryCacheOptions { SizeLimit = 256 });
     readonly IReverseProxyConfig reverseProxyConfig;
     private X509Certificate2? caCert;
+    private bool disposed;
 
     ReverseProxyServiceImpl ReverseProxyService => reverseProxyConfig.Service;
 
-    /// <summary>
-    /// 获取 CER 证书文件路径
-    /// </summary>
-    public string CaCerFilePath => ((ICertificateManager)ReverseProxyService.CertificateManager).CerFilePath;
-
-    /// <summary>
-    /// 获取 PFX 证书文件路径
-    /// </summary>
-    public string CaPfxFilePath => ((ICertificateManager)ReverseProxyService.CertificateManager).PfxFilePath;
-
-    public CertService(
-        IMemoryCache serverCertCache,
-        ILogger<CertService> logger,
-        IReverseProxyConfig reverseProxyConfig)
+    public CertService(IReverseProxyConfig reverseProxyConfig)
     {
-        this.serverCertCache = serverCertCache;
-        this.logger = logger;
         this.reverseProxyConfig = reverseProxyConfig;
     }
 
@@ -62,43 +48,103 @@ sealed class CertService
         }
     }
 
-    /// <summary>
-    /// 获取颁发给指定域名的证书
-    /// </summary>
-    /// <param name="domain"></param> 
-    /// <returns></returns>
-    public X509Certificate2? GetOrCreateServerCert(string? domain)
+    public X509Certificate2 GetOrCreateServerCert(string? domain)
     {
-        caCert ??= new X509Certificate2(fileName: CaPfxFilePath, password: default(string));
-
-        var key = $"{nameof(CertService)}:{domain}";
-        return serverCertCache.GetOrCreate(key, GetOrCreateCert);
-
-        // 生成域名的 1 年证书
-        X509Certificate2 GetOrCreateCert(ICacheEntry entry)
+        var host = string.IsNullOrWhiteSpace(domain) ? "localhost" : domain.ToLowerInvariant();
+        Lazy<X509Certificate2> pending;
+        lock (caLock)
         {
-            DateTimeOffset today = DateTime.Today;
-            var notBefore = today.AddDays(-1);
-            var notAfter = today.AddYears(1);
-            entry.SetAbsoluteExpiration(notAfter);
+            ObjectDisposedException.ThrowIf(disposed, this);
+            if (!serverCertCache.TryGetValue(host, out Lazy<X509Certificate2>? cached) || cached == null)
+            {
+                if (caCert is null || !CertificateValidation.IsTimeValid(caCert))
+                {
+                    caCert?.Dispose();
+                    caCert = ReverseProxyService.CertificateManager.LoadSigningCertificate()
+                        ?? throw new InvalidOperationException("The accelerator root certificate has not been generated.");
+                }
+                // 同一主机只签发一次。昂贵的 RSA 密钥生成在锁外完成，其他主机可同时握手。
+                var signingCa = caCert;
+                var now = DateTimeOffset.UtcNow;
+                var expiry = new DateTimeOffset(signingCa.NotAfter.ToUniversalTime());
+                var notAfter = now.AddDays(CertificateConstants.CertificateValidDays);
+                cached = new Lazy<X509Certificate2>(() => CreateServerCert(signingCa, host, now.AddDays(-1), notAfter));
+                serverCertCache.Set(host, cached, new MemoryCacheEntryOptions
+                {
+                    Size = 1,
+                    SlidingExpiration = TimeSpan.FromMinutes(30),
+                    AbsoluteExpiration = expiry < notAfter ? expiry : notAfter,
+                });
+            }
+            pending = cached;
+        }
+        try
+        {
+            return pending.Value;
+        }
+        catch
+        {
+            lock (caLock)
+                if (!disposed && serverCertCache.TryGetValue(host, out var current) && ReferenceEquals(current, pending))
+                    serverCertCache.Remove(host);
+            throw;
+        }
+    }
 
-            var subjectName = new X500DistinguishedName($"CN={domain}");
-            using var serverCert = CertGenerator.CreateEndCertificate(caCert, subjectName, GetDomains());
-            var serverCertPfx = serverCert.Export(X509ContentType.Pfx);
-            // 将生成的证书导出后重新创建一个
-            return new X509Certificate2(serverCertPfx);
+    static X509Certificate2 CreateServerCert(X509Certificate2 signingCa, string host, DateTimeOffset notBefore, DateTimeOffset notAfter)
+    {
+        var dnBuilder = new X500DistinguishedNameBuilder();
+        dnBuilder.AddCommonName(host);
+        var subjectName = dnBuilder.Build();
+
+        using var serverCert = CertGenerator.CreateEndCertificate(
+            signingCa, subjectName, GetDomains(), notBefore, notAfter);
+
+        // Linux can keep the leaf key entirely in memory; Windows SChannel and Apple Security need PKCS#12 re-import.
+        var flags = OperatingSystem.IsLinux()
+            ? X509KeyStorageFlags.EphemeralKeySet
+            : X509KeyStorageFlags.DefaultKeySet;
+        return LoadPkcs12AndZero(serverCert, flags);
+    }
+
+    static X509Certificate2 LoadPkcs12AndZero(X509Certificate2 certificate, X509KeyStorageFlags flags)
+    {
+        var pfx = certificate.Export(X509ContentType.Pfx);
+        try
+        {
+            return X509CertificateLoader.LoadPkcs12(pfx, null, flags);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(pfx);
         }
     }
 
     /// <summary>
     /// 获取域名
     /// </summary>
-    /// <param name="domain"></param>
     /// <returns></returns>
     static IEnumerable<string> GetDomains()
     {
         yield return Environment.MachineName;
         yield return IPAddress.Loopback.ToString();
         yield return IPAddress.IPv6Loopback.ToString();
+    }
+
+    public void Dispose()
+    {
+        lock (caLock)
+        {
+            if (disposed)
+                return;
+            disposed = true;
+            // 淘汰时握手可能仍在使用证书，不能在淘汰回调中释放它。服务停止后释放剩余缓存。
+            foreach (var key in serverCertCache.Keys)
+                if (serverCertCache.TryGetValue(key, out Lazy<X509Certificate2>? item) && item?.IsValueCreated == true)
+                    item.Value.Dispose();
+            serverCertCache.Dispose();
+            caCert?.Dispose();
+            caCert = null;
+        }
     }
 }

@@ -3142,4 +3142,13 @@ AAAAA-BBBBB-CCCC3</value>
   <data name="Settings_Steam_PathNativeRestart" xml:space="preserve">
     <value>Steam 路徑已更新。如果本機 Steam 元件已載入，請重新啟動 Watt Toolkit 以切換元件路徑。</value>
   </data>
+  <data name="Settings_General_SkipUacPrompt" xml:space="preserve">
+    <value>略過 UAC 提示</value>
+  </data>
+  <data name="Settings_General_SkipUacPrompt_Tip" xml:space="preserve">
+    <value>透過工作排程啟動，減少 UAC 彈窗提示</value>
+  </data>
+  <data name="Settings_General_SkipUacPrompt_Fail" xml:space="preserve">
+    <value>設定略過 UAC 排程任務失敗，請確認目前以系統管理員權限執行且 Windows 工作排程器服務正常</value>
+  </data>
 </root>

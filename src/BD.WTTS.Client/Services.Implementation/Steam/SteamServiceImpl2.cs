@@ -21,6 +21,9 @@ sealed class SteamServiceImpl2 : SteamServiceBaseImpl, ISteamConnectService, ISt
         this.serviceProvider = serviceProvider;
     }
 
+    Task ISteamService.ReadAppInfosInBatchesAsync(Action<IReadOnlyList<SteamApp>> onBatch, CancellationToken cancellationToken)
+        => SteamAppInventoryReader.ReadAsync(this, onBatch, cancellationToken);
+
     bool ISteamConnectService.IsConnectToSteam
     {
         get => SteamConnectService.Current.IsConnectToSteam;
@@ -54,7 +57,7 @@ sealed class SteamServiceImpl2 : SteamServiceBaseImpl, ISteamConnectService, ISt
             return Task.FromResult(false);
 
         bool CanWrite() => !IsRunningSteamProcess && string.Equals(steamDirectory, SteamDirPath, StringComparison.Ordinal);
-        return Task.Run(async () =>
+        return Task.Run(() =>
         {
             if (!CanWrite()) return false;
             var edits = GetAppInfoEdits();
@@ -64,8 +67,15 @@ sealed class SteamServiceImpl2 : SteamServiceBaseImpl, ISteamConnectService, ISt
 
             // The writer also returns false when there are no bytes left to replace.
             // Verify the on-disk edits, including hidden games and resets, before reporting success.
-            var persisted = await GetAppInfos(isSaveProperties: true).ConfigureAwait(false);
-            return CanWrite() && AreAppEditsAlreadyApplied(edits, persisted);
+            try
+            {
+                return AreAppEditsAlreadyApplied(edits, ReadEditedAppInfos(steamDirectory, edits)) && CanWrite();
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Could not verify Steam appinfo edits.");
+                return false;
+            }
         });
     }
 
@@ -146,7 +156,7 @@ Windows Registry Editor Version 5.00
 #if WINDOWS
     protected sealed override async ValueTask<bool> KillSteamProcess()
     {
-        if (WindowsPlatformServiceImpl.IsPrivilegedProcess)
+        if (WindowsPlatformServiceImpl.IsPrivilegedProcess || !Startup.Instance.IsMainProcess)
         {
             return await base.KillSteamProcess();
         }

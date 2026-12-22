@@ -75,19 +75,15 @@ public sealed partial class AcceleratorPageViewModel
         if (IApplication.IsDesktop())
         {
             hostsFileService = IHostsFileService.Constants.Instance;
-            SetupCertificateCommand = ReactiveCommand.Create(SetupCertificate_OnClick);
-            DeleteCertificateCommand = ReactiveCommand.Create(DeleteCertificate_OnClick);
+            SetupCertificateCommand = ReactiveCommand.CreateFromTask(() => InstallCertificateAsync(showSuccess: true));
+            DeleteCertificateCommand = ReactiveCommand.CreateFromTask(DeleteCertificateAsync);
             EditHostsFileCommand = ReactiveCommand.Create(hostsFileService.OpenFile);
             OpenHostsDirCommand = ReactiveCommand.Create(hostsFileService.OpenFileDir);
             ResetHostsFileCommand = ReactiveCommand.CreateFromTask(hostsFileService.ResetFile);
             NetworkFixCommand = ReactiveCommand.Create(ProxyService.Current.FixNetwork);
-            TrustCerCommand = ReactiveCommand.Create(TrustCer_OnClick);
-            ShowCertificateCommand = ReactiveCommand.Create(ShowCertificate_OnClick);
-            OpenCertificateDirCommand = ReactiveCommand.Create(() =>
-            {
-                certificateManager.GetCerFilePathGeneratedWhenNoFileExists();
-                platformService.OpenFolder(certificateManager.PfxFilePath);
-            });
+            TrustCerCommand = ReactiveCommand.CreateFromTask(() => InstallCertificateAsync(showSuccess: false));
+            ShowCertificateCommand = ReactiveCommand.CreateFromTask(ShowCertificateAsync);
+            OpenCertificateDirCommand = ReactiveCommand.CreateFromTask(OpenCertificateDirectoryAsync);
             OpenLogFileCommand = ReactiveCommand.Create(() =>
             {
                 platformService.OpenFolder(IPCSubProcessFileSystem.GetLogDirPath(Plugin.Instance.UniqueEnglishName));
@@ -100,11 +96,7 @@ public sealed partial class AcceleratorPageViewModel
         try
         {
             var service = ProxyService.Current;
-#if LINUX
-            await service.StartOrStopProxyService(!service.ProxyStatus, EnvironmentCheckAsync);
-#else
             await service.StartOrStopProxyService(!service.ProxyStatus);
-#endif
         }
         catch (Exception ex)
         {
@@ -112,64 +104,15 @@ public sealed partial class AcceleratorPageViewModel
         }
     }
 
-#if LINUX
-
-    static Process StartEnvironmentCheck()
-    {
-        var path = Path.Combine(IOPath.BaseDirectory!, "script", "environment_check.sh");
-        var shellStr = $"if [ -x \"{path}\" ]; then '{path}' -c; else chmod +x '{path}'; '{path}' -c; fi";
-        return Process.Start(Process2.BinBash, new string[] { "-c", shellStr })
-            ?? throw new InvalidOperationException("Unable to start environment_check.sh.");
-    }
-
-    bool EnvironmentCheckResult(int exitCode)
-    {
-        if (exitCode == 200)
-            return true;
-        platformService.OpenFolder(Path.Combine(IOPath.BaseDirectory, "script"));
-        MessageBox.Show(Strings.L10nAccel_124);
-        return false;
-    }
-
-    public bool EnvironmentCheck()
+    async Task InstallCertificateAsync(bool showSuccess)
     {
         try
         {
-            using var process = StartEnvironmentCheck();
-            process.WaitForExit();
-            return EnvironmentCheckResult(process.ExitCode);
-        }
-        catch (Exception e)
-        {
-            MessageBox.Show(string.Format(Strings.L10nAccel_125, e));
-            return false;
-        }
-    }
-
-    async Task<bool> EnvironmentCheckAsync()
-    {
-        try
-        {
-            using var process = StartEnvironmentCheck();
-            await process.WaitForExitAsync();
-            return EnvironmentCheckResult(process.ExitCode);
-        }
-        catch (Exception e)
-        {
-            MessageBox.Show(string.Format(Strings.L10nAccel_125, e));
-            return false;
-        }
-    }
-
-#endif
-
-    public async void TrustCer_OnClick()
-    {
-        try
-        {
-            var result = certificateManager.TrustRootCertificateWithResult();
+            var result = await Task.Run(certificateManager.SetupRootCertificateWithResult);
             if (result != StartProxyResultCode.Ok)
                 await CertificateFailurePresenter.ShowAsync(result);
+            else if (showSuccess)
+                Toast.Show(ToastIcon.Success, Strings.CommunityFix_SetupCertificate_Success);
         }
         catch (Exception ex)
         {
@@ -177,50 +120,52 @@ public sealed partial class AcceleratorPageViewModel
         }
     }
 
-    public async void SetupCertificate_OnClick()
+    async Task DeleteCertificateAsync()
     {
-#if LINUX
-        if (!EnvironmentCheck()) return;
-#endif
-        StartProxyResultCode result;
-        try
+        var proxy = ProxyService.Current;
+        if (proxy.ProxyStatus || proxy.ProxyStarting)
         {
-            result = certificateManager.SetupRootCertificateWithResult();
-        }
-        catch (Exception ex)
-        {
-            ex.LogAndShowT();
+            Toast.Show(ToastIcon.Warning, AppResources.Warning_PleaseStopAccelerate);
             return;
         }
-        if (result == StartProxyResultCode.Ok)
+
+        try
         {
-            Toast.Show(ToastIcon.Success, Strings.CommunityFix_SetupCertificate_Success);
+            var result = await Task.Run(certificateManager.DeleteRootCertificateWithResult);
+            if (result == StartProxyResultCode.Ok)
+                Toast.Show(ToastIcon.Success, Strings.CommunityFix_DeleteCertificate_Success);
+            else if (result != StartProxyResultCode.TrustRootCertificateCanceled)
+                Toast.Show(ToastIcon.Error, Strings.CommunityFix_DeleteCertificate_Fail);
         }
-        else
+        catch (Exception ex)
         {
-            await CertificateFailurePresenter.ShowAsync(result);
+            ex.LogAndShowT();
         }
     }
 
-    public void DeleteCertificate_OnClick()
+    async Task ShowCertificateAsync()
     {
-#if LINUX
-        if (!EnvironmentCheck()) return;
-#endif
-        var r = certificateManager.DeleteRootCertificate();
-        if (r)
+        try
         {
-            Toast.Show(ToastIcon.Success, Strings.CommunityFix_DeleteCertificate_Success);
+            var certInfo = await Task.Run(certificateManager.GetCertificateInfo);
+            MessageBox.Show(certInfo, Strings.L10nAccel_126);
         }
-        else
+        catch (Exception ex)
         {
-            Toast.Show(ToastIcon.Error, Strings.CommunityFix_DeleteCertificate_Fail);
+            ex.LogAndShowT();
         }
     }
 
-    void ShowCertificate_OnClick()
+    async Task OpenCertificateDirectoryAsync()
     {
-        var certInfo = certificateManager.GetCertificateInfo();
-        MessageBox.Show(certInfo, Strings.L10nAccel_126);
+        try
+        {
+            if (await Task.Run(certificateManager.GetCerFilePathGeneratedWhenNoFileExists) is { } path)
+                platformService.OpenFolder(path);
+        }
+        catch (Exception ex)
+        {
+            ex.LogAndShowT();
+        }
     }
 }

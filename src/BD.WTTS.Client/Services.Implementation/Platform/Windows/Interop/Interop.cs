@@ -18,10 +18,12 @@ static partial class Interop
             {
                 int capacity = 1024;
                 StringBuilder sb = new(capacity);
-                var handle = Kernel32_.OpenProcess(new(QueryLimitedInformation), false, process.Id);
-                Kernel32_.QueryFullProcessImageName(handle, 0, sb, ref capacity);
-                string fullPath = sb.ToString(0, capacity);
-                return fullPath;
+                using var handle = Kernel32_.OpenProcess(new(QueryLimitedInformation), false, process.Id);
+                if (handle.IsInvalid)
+                    return null;
+                return Kernel32_.QueryFullProcessImageName(handle, 0, sb, ref capacity)
+                    ? sb.ToString(0, capacity)
+                    : null;
             }
             catch
             {

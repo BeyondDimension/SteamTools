@@ -16,14 +16,6 @@ abstract class ReverseProxyServiceImpl : IReverseProxySettings
 
     public abstract CertificateManagerImpl CertificateManager { get; }
 
-    /// <summary>
-    /// 获取或设置当前根证书
-    /// </summary>
-    public X509Certificate2? RootCertificate
-    {
-        get => CertificateManager.RootCertificatePackable;
-    }
-
     /// <inheritdoc cref="IReverseProxyService.ProxyRunning"/>
     public abstract bool ProxyRunning { get; }
 
@@ -38,6 +30,12 @@ abstract class ReverseProxyServiceImpl : IReverseProxySettings
 
     /// <inheritdoc cref="IReverseProxyService.IsOnlyWorkSteamBrowser"/>
     public bool IsOnlyWorkSteamBrowser { get; set; }
+
+    public ScriptInjectScopeMode ScriptInjectScopeMode { get; set; }
+
+    public ScriptUserAgentPreset ScriptUserAgentPresets { get; set; }
+
+    public string? ScriptCustomUserAgents { get; set; }
 
     public const ushort DefaultProxyPort = 26501;
 
@@ -111,7 +109,8 @@ abstract class ReverseProxyServiceImpl : IReverseProxySettings
             {
                 if (dir.Contains("steam"))
                 {
-                    var pem = RootCertificate!.GetPublicPemCertificateString();
+                    using var certificate = CertificateManager.GetPublicRootCertificate();
+                    var pem = certificate!.GetPublicPemCertificateString();
                     var certifi = Path.Combine(local, dir, "certifi", "cacert.pem");
                     if (File.Exists(certifi))
                     {
@@ -143,7 +142,7 @@ abstract class ReverseProxyServiceImpl : IReverseProxySettings
         Log.Error(TAG, exception, "OnException");
     }
 
-    public async Task<StartProxyResult> StartProxyAsync(byte[] reverseProxySettings_)
+    protected async Task<StartProxyResult> StartFromSettingsAsync(byte[] reverseProxySettings_)
     {
         ReverseProxySettings reverseProxySettings;
         try
@@ -185,7 +184,7 @@ abstract class ReverseProxyServiceImpl : IReverseProxySettings
 
         reverseProxySettings.SetValue(this);
 
-        return await StartProxyImpl();
+        return await StartProxyImpl().ConfigureAwait(false);
     }
 
     protected virtual StartProxyResultCode CheckRootCertificate() => StartProxyResultCode.Ok;

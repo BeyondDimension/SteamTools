@@ -1,21 +1,25 @@
 // https://github.com/dotnetcore/FastGithub/blob/2.1.4/FastGithub.Http/HttpClientHandler.cs
 
+using HttpVersion = System.Net.HttpVersion;
+
 // ReSharper disable once CheckNamespace
 namespace BD.WTTS.Services.Implementation;
 
-sealed class ReverseProxyHttpClientHandler : DelegatingHandler
+sealed partial class ReverseProxyHttpClientHandler : DelegatingHandler
 {
     readonly IDomainConfig domainConfig;
     readonly IDomainResolver domainResolver;
     readonly IWebProxy webProxy;
-    readonly TimeSpan connectTimeout = TimeSpan.FromSeconds(10d);
+    readonly bool throughProxy;
+    static readonly TimeSpan connectTimeout = TimeSpan.FromSeconds(10);
 
     public ReverseProxyHttpClientHandler(IDomainConfig domainConfig, IDomainResolver domainResolver, IWebProxy webProxy)
     {
         this.domainConfig = domainConfig;
         this.domainResolver = domainResolver;
         this.webProxy = webProxy;
-        InnerHandler = CreateSocketsHttpHandler();
+        throughProxy = !HttpNoProxy.IsNoProxy(webProxy);
+        InnerHandler = CreateSocketsHttpHandler(ConnectCallback);
     }
 
     /// <summary>
@@ -29,20 +33,37 @@ sealed class ReverseProxyHttpClientHandler : DelegatingHandler
         var uri = request.RequestUri ??
             throw new ApplicationException("The requested URI must be specified.");
 
-        // 请求上下文信息
-        var isHttps = uri.Scheme == Uri.UriSchemeHttps;
-        var tlsSniValue = domainConfig.GetTlsSniPattern().WithDomain(uri.Host).WithRandom();
-        request.SetRequestContext(new RequestContext(isHttps, tlsSniValue));
-
-        // Preserve a non-default port in the forwarded Host header.
+        // 保留原始 authority（包括非默认端口），QUIC 连接到指定 IP 时也用它进行 SNI 和证书校验。
         request.Headers.Host = uri.Authority;
-        //request.RequestUri = new UriBuilder(uri) { Scheme = Uri.UriSchemeHttp }.Uri;
-
-        if (domainConfig.Timeout != null)
+        var requestTimeout = domainConfig.Timeout;
+        using var timeout = requestTimeout.HasValue
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken) : null;
+        if (requestTimeout.HasValue && timeout != null)
         {
-            using var timeoutTokenSource = new CancellationTokenSource(domainConfig.Timeout.Value);
-            using var linkedTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutTokenSource.Token);
-            return await base.SendAsync(request, linkedTokenSource.Token);
+            timeout.CancelAfter(requestTimeout.Value);
+            cancellationToken = timeout.Token;
+        }
+
+        if (request.Version.Major >= 3 || request.VersionPolicy == HttpVersionPolicy.RequestVersionOrHigher)
+        {
+            var response = await TrySendHttp3Async(request, uri, cancellationToken);
+            if (response != null)
+                return response;
+
+            // 禁止 SocketsHttpHandler 根据缓存的 Alt-Svc 在 TCP 隧道之外另开 QUIC 连接。
+            if (request.Version.Major >= 3)
+            {
+                if (request.VersionPolicy != HttpVersionPolicy.RequestVersionOrLower)
+                    throw new HttpRequestException(HttpRequestError.VersionNegotiationError,
+                        "The configured upstream route cannot use HTTP/3.");
+                request.Version = HttpVersion.Version20;
+            }
+            else if (uri.Scheme == Uri.UriSchemeHttps)
+            {
+                request.VersionPolicy = request.Version.Major == 2
+                    ? HttpVersionPolicy.RequestVersionExact : HttpVersionPolicy.RequestVersionOrLower;
+                request.Version = HttpVersion.Version20;
+            }
         }
         return await base.SendAsync(request, cancellationToken);
     }
@@ -51,7 +72,8 @@ sealed class ReverseProxyHttpClientHandler : DelegatingHandler
     /// 创建转发代理的 <see cref="HttpMessageHandler"/>
     /// </summary>
     /// <returns></returns>
-    HttpHandlerType CreateSocketsHttpHandler() => new()
+    static SocketsHttpHandler CreateSocketsHttpHandler(
+        Func<SocketsHttpConnectionContext, CancellationToken, ValueTask<Stream>>? connectCallback) => new()
     {
         Proxy = HttpNoProxy.Instance,
         UseProxy = false,
@@ -59,7 +81,7 @@ sealed class ReverseProxyHttpClientHandler : DelegatingHandler
         UseCookies = false,
         AllowAutoRedirect = false,
         AutomaticDecompression = DecompressionMethods.None,
-        ConnectCallback = ConnectCallback,
+        ConnectCallback = connectCallback,
         EnableMultipleHttp2Connections = true,
         EnableMultipleHttp3Connections = true,
         RequestHeaderEncodingSelector = (_, _) => Encoding.UTF8,
@@ -79,48 +101,29 @@ sealed class ReverseProxyHttpClientHandler : DelegatingHandler
         }
 
         var proxyEndPoint = new DnsEndPoint(proxyUri.Host, proxyUri.Port);
-        var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
+        var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(connectTimeout);
             await socket.ConnectAsync(proxyEndPoint, timeout.Token);
 
-            var stream = new NetworkStream(socket, ownsSocket: true);
+            var networkStream = new NetworkStream(socket, ownsSocket: true);
+            Stream stream = networkStream;
             switch (DetermineProxyType(proxyUri))
             {
                 case ExternalProxyType.Http:
-                    await ConnectHttpProxy(stream, context, timeout.Token);
+                    stream = await ConnectHttpProxyAsync(networkStream, context, timeout.Token);
                     break;
                 case ExternalProxyType.Socks4:
-                    await ConnectSocks4Proxy(stream, context, timeout.Token);
+                    await ConnectSocks4Proxy(networkStream, context, timeout.Token);
                     break;
                 case ExternalProxyType.Socks5:
-                    await ConnectSocks5Proxy(stream, context, timeout.Token);
+                    await ConnectSocks5Proxy(networkStream, context, timeout.Token);
                     break;
             }
 
-            if (context.InitialRequestMessage.RequestUri.Scheme == "https" || context.InitialRequestMessage.RequestUri.Port == 443)
-            {
-                var requestContext = context.InitialRequestMessage.GetRequestContext();
-                var sslStream = new SslStream(stream, leaveInnerStreamOpen: false);
-                try
-                {
-                    await sslStream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
-                    {
-                        TargetHost = requestContext.TlsSniValue.Value,
-                        RemoteCertificateValidationCallback = (_, cert, _, errors) => ValidateServerCertificate(context, cert, errors),
-                    }, timeout.Token);
-                    return sslStream;
-                }
-                catch
-                {
-                    await sslStream.DisposeAsync();
-                    throw;
-                }
-            }
-
-            return stream;
+            return await PrepareStreamAsync(stream, context, null, timeout.Token);
         }
         catch
         {
@@ -136,7 +139,7 @@ sealed class ReverseProxyHttpClientHandler : DelegatingHandler
         _ => ExternalProxyType.Http,
     };
 
-    private async Task ConnectHttpProxy(NetworkStream stream, SocketsHttpConnectionContext context, CancellationToken cancellationToken)
+    private async Task<Stream> ConnectHttpProxyAsync(Stream stream, SocketsHttpConnectionContext context, CancellationToken cancellationToken)
     {
         var credentials = webProxy.Credentials as NetworkCredential;
         var authHeader = credentials != null
@@ -155,33 +158,131 @@ sealed class ReverseProxyHttpClientHandler : DelegatingHandler
 
         // Do not consume tunnel bytes past the CONNECT response headers.
         const int maxHeaderLength = 8192;
-        var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(maxHeaderLength);
+        var buffer = ArrayPool<byte>.Shared.Rent(maxHeaderLength);
         try
         {
             var length = 0;
-            var headersComplete = false;
             while (length < maxHeaderLength)
             {
-                await stream.ReadExactlyAsync(buffer.AsMemory(length, 1), cancellationToken);
-                length++;
-                if (length >= 4 && buffer[length - 4] == '\r' && buffer[length - 3] == '\n' &&
-                    buffer[length - 2] == '\r' && buffer[length - 1] == '\n')
-                {
-                    headersComplete = true;
+                var read = await stream.ReadAsync(buffer.AsMemory(length, maxHeaderLength - length), cancellationToken);
+                if (read == 0)
                     break;
+                length += read;
+                // 头标记最多只会跨越本次读取前的最后 3 个字节。避免在碎片化响应下重复扫描整个缓冲区。
+                var searchStart = Math.Max(0, length - read - 3);
+                var headerEnd = buffer.AsSpan(searchStart, length - searchStart).IndexOf("\r\n\r\n"u8);
+                if (headerEnd >= 0)
+                {
+                    headerEnd += searchStart + 4;
+                    var statusLineLength = buffer.AsSpan(0, headerEnd).IndexOf((byte)'\n');
+                    if (statusLineLength < 0)
+                        statusLineLength = headerEnd;
+                    var statusLine = Encoding.ASCII.GetString(buffer, 0, statusLineLength).TrimEnd('\r');
+                    var status = statusLine.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
+                    if (status.Length < 2 || !status[0].StartsWith("HTTP/1.", StringComparison.Ordinal) || status[1] != "200")
+                        throw new IOException($"Proxy connection failed: {statusLine}");
+
+                    var extraLength = length - headerEnd;
+                    if (extraLength == 0)
+                        return stream;
+
+                    var prefix = ArrayPool<byte>.Shared.Rent(extraLength);
+                    buffer.AsSpan(headerEnd, extraLength).CopyTo(prefix);
+                    return new PrefixStream(stream, prefix, extraLength);
                 }
             }
-            var statusLineLength = buffer.AsSpan(0, length).IndexOf((byte)'\n');
-            if (statusLineLength < 0)
-                statusLineLength = length;
-            var statusLine = Encoding.ASCII.GetString(buffer, 0, statusLineLength).TrimEnd('\r');
-            var status = statusLine.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
-            if (!headersComplete || status.Length < 2 || !status[0].StartsWith("HTTP/1.", StringComparison.Ordinal) || status[1] != "200")
-                throw new IOException($"Proxy connection failed: {statusLine}");
+
+            var incompleteStatusLineLength = buffer.AsSpan(0, length).IndexOf((byte)'\n');
+            if (incompleteStatusLineLength < 0)
+                incompleteStatusLineLength = length;
+            var incompleteStatusLine = Encoding.ASCII.GetString(buffer, 0, incompleteStatusLineLength).TrimEnd('\r');
+            throw new IOException($"Proxy connection failed: {incompleteStatusLine}");
         }
         finally
         {
-            System.Buffers.ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
+            ArrayPool<byte>.Shared.Return(buffer, clearArray: false);
+        }
+    }
+
+    /// <summary>
+    /// 保留 CONNECT 响应后跟随的隧道数据。批量读取响应头时，底层流可能会一起返回这些字节。
+    /// </summary>
+    sealed class PrefixStream(Stream inner, byte[] prefix, int prefixLength) : DelegatingStream(inner)
+    {
+        int prefixOffset;
+        byte[]? rentedPrefix = prefix;
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            ArgumentNullException.ThrowIfNull(buffer);
+            return Read(buffer.AsSpan(offset, count));
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            var prefix = rentedPrefix;
+            if (prefix != null && prefixOffset < prefixLength)
+            {
+                var count = Math.Min(buffer.Length, prefixLength - prefixOffset);
+                prefix.AsSpan(prefixOffset, count).CopyTo(buffer);
+                prefixOffset += count;
+                ReturnPrefixIfConsumed(prefix);
+                return count;
+            }
+            return base.Read(buffer);
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var prefix = rentedPrefix;
+            if (prefix != null && prefixOffset < prefixLength)
+            {
+                var count = Math.Min(buffer.Length, prefixLength - prefixOffset);
+                prefix.AsMemory(prefixOffset, count).CopyTo(buffer);
+                prefixOffset += count;
+                ReturnPrefixIfConsumed(prefix);
+                return ValueTask.FromResult(count);
+            }
+            return base.ReadAsync(buffer, cancellationToken);
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(buffer);
+            return ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                if (rentedPrefix is { } prefix)
+                {
+                    rentedPrefix = null;
+                    ArrayPool<byte>.Shared.Return(prefix, clearArray: false);
+                }
+                Inner.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        public override ValueTask DisposeAsync()
+        {
+            if (rentedPrefix is { } prefix)
+            {
+                rentedPrefix = null;
+                ArrayPool<byte>.Shared.Return(prefix, clearArray: false);
+            }
+            GC.SuppressFinalize(this);
+            return Inner.DisposeAsync();
+        }
+
+        void ReturnPrefixIfConsumed(byte[] prefix)
+        {
+            if (prefixOffset < prefixLength)
+                return;
+            rentedPrefix = null;
+            ArrayPool<byte>.Shared.Return(prefix, clearArray: false);
         }
     }
 
@@ -306,21 +407,26 @@ sealed class ReverseProxyHttpClientHandler : DelegatingHandler
     /// <returns></returns>
     async ValueTask<Stream> ConnectCallback(SocketsHttpConnectionContext context, CancellationToken cancellationToken)
     {
-        if (webProxy != null && !HttpNoProxy.IsNoProxy(webProxy))
+        if (throughProxy)
         {
             return await ConnectThroughProxyAsync(context, cancellationToken);
         }
 
         var innerExceptions = new List<Exception>();
         var ipEndPoints = GetIPEndPointsAsync(context.DnsEndPoint, cancellationToken);
+        if (context.InitialRequestMessage.Options.TryGetValue(quicFallbackEndPoint, out var preferred))
+        {
+            // 先在已解析的地址上尝试 TCP。此地址也不可用时才重新解析其他候选地址。
+            ipEndPoints = ipEndPoints.Prepend(preferred).Distinct();
+        }
 
         await foreach (var ipEndPoint in ipEndPoints)
         {
             try
             {
-                using var timeoutTokenSource = new CancellationTokenSource(connectTimeout);
-                using var linkedTokenSource = CancellationTokenSource.CreateLinkedTokenSource(timeoutTokenSource.Token, cancellationToken);
-                return await ConnectAsync(context, ipEndPoint, linkedTokenSource.Token);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(connectTimeout);
+                return await ConnectAsync(context, ipEndPoint, timeout.Token);
             }
             catch (OperationCanceledException)
             {
@@ -346,31 +452,12 @@ sealed class ReverseProxyHttpClientHandler : DelegatingHandler
     /// <returns></returns>
     async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, IPEndPoint ipEndPoint, CancellationToken cancellationToken)
     {
-        var socket = new Socket(ipEndPoint.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+        var socket = new Socket(ipEndPoint.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         try
         {
             await socket.ConnectAsync(ipEndPoint, cancellationToken);
             var stream = new NetworkStream(socket, ownsSocket: true);
-            var requestContext = context.InitialRequestMessage.GetRequestContext();
-            if (!requestContext.IsHttps)
-                return stream;
-
-            var tlsSniValue = requestContext.TlsSniValue.WithIPAddress(ipEndPoint.Address);
-            var sslStream = new SslStream(stream, leaveInnerStreamOpen: false);
-            try
-            {
-                await sslStream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
-                {
-                    TargetHost = tlsSniValue.Value,
-                    RemoteCertificateValidationCallback = (_, cert, _, errors) => ValidateServerCertificate(context, cert, errors),
-                }, cancellationToken);
-                return sslStream;
-            }
-            catch
-            {
-                await sslStream.DisposeAsync();
-                throw;
-            }
+            return await PrepareStreamAsync(stream, context, ipEndPoint.Address, cancellationToken);
         }
         catch
         {
@@ -379,18 +466,52 @@ sealed class ReverseProxyHttpClientHandler : DelegatingHandler
         }
     }
 
-    bool ValidateServerCertificate(SocketsHttpConnectionContext context, X509Certificate? cert, SslPolicyErrors errors)
+    async ValueTask<Stream> PrepareStreamAsync(
+        Stream stream, SocketsHttpConnectionContext context, IPAddress? address, CancellationToken cancellationToken)
+    {
+        var request = context.InitialRequestMessage;
+        var uri = request.RequestUri!;
+        if (uri.Scheme != Uri.UriSchemeHttps)
+            return stream;
+
+        var sni = domainConfig.GetTlsSniPattern().WithDomain(uri.Host).WithRandom();
+        if (address != null)
+            sni = sni.WithIPAddress(address);
+        var host = context.DnsEndPoint.Host;
+        var options = new SslClientAuthenticationOptions
+        {
+            TargetHost = sni.Value,
+            RemoteCertificateValidationCallback = (_, cert, _, errors) => ValidateServerCertificate(host, cert, errors),
+        };
+
+        // SocketsHttpHandler reuses this authenticated stream, so the handshake must offer ALPN here.
+        if (request.Version.Major == 2)
+        {
+            options.ApplicationProtocols = request.VersionPolicy == HttpVersionPolicy.RequestVersionExact
+                ? [SslApplicationProtocol.Http2]
+                : [SslApplicationProtocol.Http2, SslApplicationProtocol.Http11];
+        }
+
+        var sslStream = new SslStream(stream, leaveInnerStreamOpen: false);
+        try
+        {
+            await sslStream.AuthenticateAsClientAsync(options, cancellationToken);
+            return sslStream;
+        }
+        catch
+        {
+            await sslStream.DisposeAsync();
+            throw;
+        }
+    }
+
+    internal bool ValidateServerCertificate(string domain, X509Certificate? cert, SslPolicyErrors errors)
     {
         if ((errors & ~SslPolicyErrors.RemoteCertificateNameMismatch) != SslPolicyErrors.None)
             return false;
-        if (errors.HasFlag(SslPolicyErrors.RemoteCertificateNameMismatch))
-        {
-            if (domainConfig.TlsIgnoreNameMismatch)
-                return true;
-            var domain = context.DnsEndPoint.Host;
-            return ReadDnsNames(cert).Any(dns => IsMatch(dns, domain));
-        }
-        return errors == SslPolicyErrors.None;
+        // 自定义 SNI 下按原始主机验证 SAN，通配符只能覆盖一个域名标签。
+        return errors == SslPolicyErrors.None || domainConfig.TlsIgnoreNameMismatch ||
+            cert is X509Certificate2 leaf && leaf.MatchesHostname(domain, allowCommonName: false);
     }
 
     /// <summary>
@@ -407,93 +528,35 @@ sealed class ReverseProxyHttpClientHandler : DelegatingHandler
         }
         else
         {
+            // 最常见的路径只有系统 DNS。保留它的零集合分配特性，额外候选源存在时才去重。
+            if (domainConfig.IPAddress == null && domainConfig.ForwardDestination == null)
+            {
+                await foreach (var item in domainResolver.ResolveAsync(dnsEndPoint, cancellationToken))
+                    yield return new IPEndPoint(item, dnsEndPoint.Port);
+                yield break;
+            }
+
+            var seen = new HashSet<IPAddress>();
             if (domainConfig.IPAddress != null)
             {
-                yield return new IPEndPoint(domainConfig.IPAddress, dnsEndPoint.Port);
+                if (seen.Add(domainConfig.IPAddress))
+                    yield return new IPEndPoint(domainConfig.IPAddress, dnsEndPoint.Port);
             }
 
             if (domainConfig.ForwardDestination != null)
             {
                 await foreach (var item in domainResolver.ResolveAsync(new DnsEndPoint(domainConfig.ForwardDestination, dnsEndPoint.Port), cancellationToken))
                 {
-                    yield return new IPEndPoint(item, dnsEndPoint.Port);
+                    if (seen.Add(item))
+                        yield return new IPEndPoint(item, dnsEndPoint.Port);
                 }
             }
 
             await foreach (var item in domainResolver.ResolveAsync(dnsEndPoint, cancellationToken))
             {
-                yield return new IPEndPoint(item, dnsEndPoint.Port);
+                if (seen.Add(item))
+                    yield return new IPEndPoint(item, dnsEndPoint.Port);
             }
         }
-    }
-
-    /// <summary>
-    /// 读取使用的 DNS 名称
-    /// </summary>
-    /// <param name="cert"></param>
-    /// <returns></returns>
-    static IEnumerable<string> ReadDnsNames(X509Certificate? cert)
-    {
-        if (cert is X509Certificate2 x509)
-        {
-            var extension = x509.Extensions
-                .OfType<X509SubjectAlternativeNameExtension>().FirstOrDefault();
-            if (extension != null)
-            {
-                return extension.EnumerateDnsNames();
-            }
-        }
-        return Array.Empty<string>();
-
-        //if (cert == null)
-        //{
-        //    yield break;
-        //}
-
-        //var parser = new Org.BouncyCastle.X509.X509CertificateParser();
-        //var x509Cert = parser.ReadCertificate(cert.GetRawCertData());
-        //var subjects = x509Cert.GetSubjectAlternativeNames();
-        //if (subjects == null)
-        //{
-        //    yield break;
-        //}
-
-        //foreach (var subject in subjects)
-        //{
-        //    if (subject is IList list)
-        //    {
-        //        if (list.Count >= 2 && list[0] is int nameType && nameType == 2)
-        //        {
-        //            var dnsName = list[1]?.ToString();
-        //            if (dnsName != null)
-        //            {
-        //                yield return dnsName;
-        //            }
-        //        }
-        //    }
-        //}
-    }
-
-    /// <summary>
-    /// 比较域名
-    /// </summary>
-    /// <param name="dnsName"></param>
-    /// <param name="domain"></param>
-    /// <returns></returns>
-    static bool IsMatch(string dnsName, string? domain)
-    {
-        if (domain == null)
-        {
-            return false;
-        }
-        if (dnsName == domain)
-        {
-            return true;
-        }
-        if (dnsName[0] == '*')
-        {
-            return domain.EndsWith(dnsName[1..]);
-        }
-        return false;
     }
 }

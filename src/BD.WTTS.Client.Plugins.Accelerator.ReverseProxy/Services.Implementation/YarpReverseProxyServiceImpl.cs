@@ -8,7 +8,11 @@ sealed partial class YarpReverseProxyServiceImpl : ReverseProxyServiceImpl, IRev
 {
     static readonly string RootPath = Path.Combine(IOPath.AppDataDirectory, "Yarp");
 
-    WebApplication? app;
+    readonly SemaphoreSlim lifecycle = new(1, 1);
+    volatile WebApplication? app;
+    volatile IFlowAnalyzer? flowAnalyzer;
+    CancellationTokenSource? renewal;
+    bool disposed;
     readonly IPCSubProcessService ipc;
     readonly IPCToastService toast;
     readonly IPCPlatformService platformService;
@@ -40,66 +44,61 @@ sealed partial class YarpReverseProxyServiceImpl : ReverseProxyServiceImpl, IRev
 
     public override bool ProxyRunning => app != null;
 
-    protected override StartProxyResultCode CheckRootCertificate()
+    public async Task<StartProxyResult> StartProxyAsync(byte[] reverseProxySettings)
     {
-        if (OperatingSystem.IsWindows())
+        await lifecycle.WaitAsync().ConfigureAwait(false);
+        try
         {
-            var certificateResult = ICertificateManager.Constants.CheckRootCertificate(
-                platformService,
-                CertificateManager);
-            if (certificateResult != StartProxyResultCode.Ok)
-                return certificateResult;
-
-            try
-            {
-                X509Certificate2? cer = CertificateManager.RootCertificatePackable;
-                if (cer is not null &&
-                    DateTime.Now <= cer.NotAfter && cer.NotAfter <= DateTime.Now.AddMilliseconds(int.MaxValue))
-                {
-                    var interval = cer.NotAfter - DateTime.Now;
-
-                    _certificateTimer = new System.Timers.Timer(interval)
-                    {
-                        AutoReset = false,
-                    };
-
-                    _certificateTimer.Elapsed += async (_, _) =>
-                    {
-                        try
-                        {
-                            var result = ICertificateManager.Constants.CheckRootCertificate(
-                                platformService,
-                                CertificateManager);
-
-                            if (result != StartProxyResultCode.Ok)
-                                return;
-
-                            await StopProxyAsync();
-                            await StartProxyImpl();
-                        }
-                        catch (Exception e)
-                        {
-                            e.LogAndShowT(TAG, msg: "CheckRootCertificate in Timer.Elapsed Error");
-                        }
-                    };
-                    _certificateTimer.Start();
-                }
-            }
-            catch (Exception e)
-            {
-                e.LogAndShowT(TAG, msg: "CheckRootCertificate Error");
-            }
+            ObjectDisposedException.ThrowIf(disposed, this);
+            if (app != null)
+                return StartProxyResultCode.Ok;
+            return await StartFromSettingsAsync(reverseProxySettings).ConfigureAwait(false);
         }
-        return StartProxyResultCode.Ok;
+        finally
+        {
+            lifecycle.Release();
+        }
     }
 
-    private System.Timers.Timer? _certificateTimer;
+    protected override StartProxyResultCode CheckRootCertificate() =>
+        CertificateManager.IsRootCertificateInstalled
+            ? StartProxyResultCode.Ok
+            : CertificateManager.SetupRootCertificateWithResult();
 
-    private void StopCertificateTimer()
+    async Task WatchCertificateAsync(CancellationToken token)
     {
-        _certificateTimer?.Stop();
-        _certificateTimer?.Dispose();
-        _certificateTimer = null;
+        try
+        {
+            DateTimeOffset lastExpiry = DateTimeOffset.MinValue;
+            while (!token.IsCancellationRequested)
+            {
+                using (var certificate = CertificateManager.GetPublicRootCertificate())
+                {
+                    if (certificate == null || certificate.NotAfter.ToUniversalTime() <= lastExpiry.UtcDateTime)
+                        return;
+                    lastExpiry = certificate.NotAfter.ToUniversalTime();
+                }
+                await CertificateValidation.WaitForExpiryAsync(lastExpiry, TimeProvider.System, token).ConfigureAwait(false);
+                await lifecycle.WaitAsync(token).ConfigureAwait(false);
+                try
+                {
+                    token.ThrowIfCancellationRequested();
+                    // 叶证书的到期时间不会晚于根证书，下一次握手会自动载入新证书。
+                    // 无需重启 Kestrel，也不应中断下载、清空脚本设置。
+                    if (CertificateManager.SetupRootCertificateWithResult() != StartProxyResultCode.Ok)
+                        return;
+                }
+                finally
+                {
+                    lifecycle.Release();
+                }
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            OnException(ex);
+        }
     }
 
     protected override Task<StartProxyResult> StartProxyImpl() => StartProxyCoreAsync();
@@ -157,6 +156,7 @@ sealed partial class YarpReverseProxyServiceImpl : ReverseProxyServiceImpl, IRev
         }
 #endif
         // https://github.com/dotnetcore/FastGithub/blob/2.1.4/FastGithub/Program.cs#L29
+        WebApplication? starting = null;
         try
         {
             IOPath.DirCreateByNotExists(RootPath);
@@ -219,24 +219,25 @@ sealed partial class YarpReverseProxyServiceImpl : ReverseProxyServiceImpl, IRev
                 }
             });
 
-            app = builder.Build();
-            app.UseHostFiltering();
-            StartupConfigure(app);
+            starting = builder.Build();
+            starting.UseHostFiltering();
+            StartupConfigure(starting);
 
-            await app.StartAsync();
+            await starting.StartAsync().ConfigureAwait(false);
+            flowAnalyzer = starting.Services.GetRequiredService<IFlowAnalyzer>();
+            app = starting;
+            renewal = new CancellationTokenSource();
+            _ = WatchCertificateAsync(renewal.Token);
             return StartProxyResultCode.Ok;
         }
         catch (Exception ex)
         {
             OnException(ex);
-            StopCertificateTimer();
-            var failedApp = app;
-            app = null;
-            if (failedApp != null)
+            if (starting != null)
             {
                 try
                 {
-                    await failedApp.DisposeAsync();
+                    await starting.DisposeAsync().ConfigureAwait(false);
                 }
                 catch (Exception disposeException)
                 {
@@ -265,23 +266,43 @@ sealed partial class YarpReverseProxyServiceImpl : ReverseProxyServiceImpl, IRev
         ipc.Dispose();
     }
 
-    public async Task StopProxyAsync()
+    public Task StopProxyAsync() => StopCoreAsync(disposing: false);
+
+    async Task StopCoreAsync(bool disposing)
     {
-        StopCertificateTimer();
-        Scripts = null;
-        if (app == null) return;
-        await app.StopAsync();
-        if (app == null) return;
-        await app.DisposeAsync();
-        app = null;
+        await lifecycle.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            disposed |= disposing;
+            renewal?.Cancel();
+            renewal?.Dispose();
+            renewal = null;
+            var running = app;
+            app = null;
+            flowAnalyzer = null;
+            Scripts = null;
+            if (running != null)
+            {
+                try
+                {
+                    await running.StopAsync().ConfigureAwait(false);
+                }
+                finally
+                {
+                    await running.DisposeAsync().ConfigureAwait(false);
+                }
+            }
+        }
+        finally
+        {
+            lifecycle.Release();
+        }
     }
 
     public byte[]? GetFlowStatistics_Bytes()
     {
-        var flowAnalyzer = app?.Services.GetService<IFlowAnalyzer>();
-        var flowStatistics = flowAnalyzer?.GetFlowStatistics();
-        var bytes = Serializable.SMP2(flowStatistics);
-        return bytes;
+        var analyzer = flowAnalyzer;
+        return analyzer == null ? null : Serializable.SMP2(analyzer.GetFlowStatistics());
     }
 
     static readonly Guid logStreamId = Guid.NewGuid();
@@ -294,27 +315,11 @@ sealed partial class YarpReverseProxyServiceImpl : ReverseProxyServiceImpl, IRev
             : null);
     }
 
-    // IDisposable
-
-    protected override void DisposeCore()
-    {
-        (app as IDisposable)?.Dispose();
-    }
-
-    // https://docs.microsoft.com/zh-cn/dotnet/standard/garbage-collection/implementing-disposeasync#implement-both-dispose-and-async-dispose-patterns
-
-    async ValueTask DisposeAsyncCore()
-    {
-        if (app is not null)
-        {
-            await app.DisposeAsync().ConfigureAwait(false);
-        }
-    }
+    protected override void DisposeCore() => StopCoreAsync(disposing: true).GetAwaiter().GetResult();
 
     async ValueTask IAsyncDisposable.DisposeAsync()
     {
-        await DisposeAsyncCore().ConfigureAwait(false);
-
+        await StopCoreAsync(disposing: true).ConfigureAwait(false);
         Dispose(disposing: false);
         GC.SuppressFinalize(this);
     }

@@ -15,7 +15,6 @@ public class SettingsStructPropertyBase<TValue, [DynamicallyAccessedMembers(Dyna
 
     public SettingsStructPropertyBase(TValue @default = default, bool autoSave = true, [CallerMemberName] string? propertyName = null)
     {
-        var settingsType = typeof(TSettings);
         PropertyName = propertyName.ThrowIsNull();
 
         AutoSave = autoSave;
@@ -23,17 +22,11 @@ public class SettingsStructPropertyBase<TValue, [DynamicallyAccessedMembers(Dyna
         (getter, setter) = SettingsPropertyAccessors<TSettings, TValue>.Get(PropertyName);
         monitor = Ioc.Get<IOptionsMonitor<TSettings>>();
         this.value = getter(monitor.CurrentValue);
-        SetProperties(settingsType, propertyName);
         disposable = monitor.OnChange(OnChange);
     }
 
     void OnChange(TSettings settings)
-    {
-        if (!CanOnChange(settings, PropertyName))
-            return;
-
-        SetValue(getter(settings), false);
-    }
+        => SetValue(getter(settings), false);
 
     public override string PropertyName { get; }
 

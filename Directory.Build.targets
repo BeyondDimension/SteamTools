@@ -23,6 +23,13 @@
   <Target Name="WttsEmbedProjectSatelliteAssemblies" BeforeTargets="_ComputeIlcCompileInputs"
           Condition="'$(WttsNativeAot)' == 'true' AND '$(PublishAot)' == 'true'">
     <ItemGroup>
+      <!-- 排除第三方库仅用于内部异常/命令行解析提示的 13 国语言附属包（保留应用与插件自身全部语言包） -->
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="'%(ResolvedFileToPublish.Extension)' == '.dll' AND
+                                        ('%(ResolvedFileToPublish.Filename)' == 'System.CommandLine.resources' OR
+                                         '%(ResolvedFileToPublish.Filename)' == 'Microsoft.VisualStudio.Threading.resources' OR
+                                         '%(ResolvedFileToPublish.Filename)' == 'Microsoft.VisualStudio.Validation.resources' OR
+                                         '%(ResolvedFileToPublish.Filename)' == 'Vanara.Core.resources')" />
       <ResolvedFileToPublish Condition="'%(ResolvedFileToPublish.Extension)' == '.dll' AND $([System.String]::Copy('%(ResolvedFileToPublish.Filename)').EndsWith('.resources'))">
         <AssetType>resources</AssetType>
       </ResolvedFileToPublish>
@@ -142,6 +149,18 @@
   </PropertyGroup>
   <!-- SteamClient and the application must compile against the same formatter types. -->
   <ItemGroup Condition="'$(MSBuildProjectFullPath)' == '$(_WttsSteamClientProjectPath)'">
+    <!-- SAM.API is compiled from source by BD.SteamClient. Replace only the two
+         inventory wrappers to avoid DynamicInvoke and boxing on each Steam lookup. -->
+    <Compile Remove="..\..\ref\SteamAchievementManager\SAM.API\Wrappers\SteamApps001.cs;..\..\ref\SteamAchievementManager\SAM.API\Wrappers\SteamApps008.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src\ThirdParty\SAM.API\Wrappers\SteamApps001.cs" Link="ThirdParty\SAM.API\Wrappers\SteamApps001.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src\ThirdParty\SAM.API\Wrappers\SteamApps008.cs" Link="ThirdParty\SAM.API\Wrappers\SteamApps008.cs" />
+    <!-- Read both indexed formats without creating a temporary property tree per game.
+         Editing and complex metadata still use SteamClient's built-in readers. -->
+    <Compile Include="$(MSBuildThisFileDirectory)src\SteamAppInventoryReader.cs" Link="Models\SteamAppInventoryReader.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src\SteamAppLocalizedNames.cs" Link="Models\SteamAppLocalizedNames.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src\SteamServiceImpl.Inventory.cs" Link="Services.Implementation\SteamServiceImpl.Inventory.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src\SteamInventoryMetadata.cs" Link="Services.Implementation\SteamInventoryMetadata.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src\SteamAppManifestReader.cs" Link="Services.Implementation\SteamAppManifestReader.cs" />
     <PackageReference Remove="BD.Common" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)ref\Common\src\BD.Common\BD.Common.csproj" />
     <!-- App-info writes use Hashing directly. Keep the reference when removing Source Link's transitive copy. -->
@@ -201,6 +220,8 @@
           BeforeTargets="_HandleFileConflictsForPublish"
           Condition="'$(WttsNativeAot)' == 'true' AND '$(PublishAot)' == 'true' AND $(RuntimeIdentifier.StartsWith('win-')) AND ('$(MSBuildProjectName)' == 'BD.WTTS.Client.Avalonia.App' OR '$(MSBuildProjectName)' == 'BD.WTTS.Client.Plugins.Accelerator.ReverseProxy')">
     <ItemGroup>
+      <!-- These project-content dependencies only provide x64 Windows DLLs. -->
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'$(RuntimeIdentifier)' == 'win-arm64' AND ('%(ResolvedFileToPublish.RelativePath)' == 'steam_api64.dll' OR '%(ResolvedFileToPublish.RelativePath)' == 'xunyoucall64.dll')" />
       <!-- Steamworks and the optional XunYou SDK arrive as project content, not RID assets. -->
       <ResolvedFileToPublish Condition="'%(ResolvedFileToPublish.Extension)' == '.dll' AND '%(ResolvedFileToPublish.PostprocessAssembly)' != 'true' AND ('%(ResolvedFileToPublish.AssetType)' == 'native' OR ('%(ResolvedFileToPublish.AssetType)' == '' AND ('%(ResolvedFileToPublish.RelativePath)' == 'steam_api64.dll' OR '%(ResolvedFileToPublish.RelativePath)' == 'xunyoucall64.dll')))">
         <RelativePath>native/$(RuntimeIdentifier)/%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)</RelativePath>

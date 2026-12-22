@@ -17,7 +17,7 @@ using static BD.WTTS.Settings.Abstractions.IGeneralSettings;
 // ReSharper disable once CheckNamespace
 namespace BD.WTTS.Settings;
 
-[JsonSourceGenerationOptions(WriteIndented = true, IgnoreReadOnlyProperties = true, UseStringEnumConverter = true)]
+[JsonSourceGenerationOptions(WriteIndented = true, IgnoreReadOnlyProperties = true, UseStringEnumConverter = true, GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(GeneralSettings_))]
 internal partial class GeneralSettingsContext : JsonSerializerContext
 {
@@ -185,6 +185,12 @@ public sealed partial class GeneralSettings_ : IGeneralSettings, ISettings, ISet
 
     #endregion
 
+    /// <summary>
+    /// 通过 Windows 计划任务跳过 UAC 提示
+    /// </summary>
+    [MPKey(23), MP2Key(23), JsonPropertyOrder(23)]
+    public bool SkipUacPrompt { get; set; } = IGeneralSettings.DefaultSkipUacPrompt;
+
 }
 
 public static partial class GeneralSettings
@@ -206,6 +212,12 @@ public static partial class GeneralSettings
     /// </summary>
     public static SettingsStructProperty<bool, GeneralSettings_> AutoRunOnStartup { get; }
         = new(DefaultAutoRunOnStartup);
+
+    /// <summary>
+    /// 通过 Windows 计划任务跳过 UAC 提示
+    /// </summary>
+    public static SettingsStructProperty<bool, GeneralSettings_> SkipUacPrompt { get; }
+        = new(DefaultSkipUacPrompt);
 
     /// <summary>
     /// 启动时最小化

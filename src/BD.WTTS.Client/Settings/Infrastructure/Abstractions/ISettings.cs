@@ -1,4 +1,5 @@
 using SJsonSerializer = System.Text.Json.JsonSerializer;
+using JsonException = System.Text.Json.JsonException;
 using Microsoft.Extensions.FileProviders;
 using System.Text.Json;
 
@@ -11,7 +12,7 @@ public interface ISettings
 
     protected static bool Register<TSettings>() where TSettings : class, ISettings<TSettings>, new()
         => registrations.TryAdd(typeof(TSettings), (
-            static (options, notRead) => SettingsExtensions.TrySave_____((IOptionsMonitor<TSettings>)options, notRead ? bool.TrueString : null),
+            static (options, notRead) => SettingsExtensions.TrySave_____((IOptionsMonitor<TSettings>)options, notRead),
             static () =>
             {
                 var options = Ioc.Get_Nullable<IOptionsMonitor<TSettings>>();
@@ -41,27 +42,6 @@ public interface ISettings
             return false;
         }
         return true;
-    }
-
-    private static readonly ConcurrentDictionary<Type, (string Name, string FilePath)> cacheFilePaths = new();
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static string GetFilePath(Type type, string name, string? appDataDirectory = null)
-    {
-        if (cacheFilePaths.TryGetValue(type, out var result))
-        {
-            return result.FilePath;
-        }
-        else
-        {
-            var settingsFilePath = Path.Combine(
-                appDataDirectory ?? IOPath.AppDataDirectory,
-                DirName,
-                name + FileEx.JSON);
-
-            cacheFilePaths.TryAdd(type, (name, settingsFilePath));
-            return settingsFilePath;
-        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -108,16 +88,21 @@ public interface ISettings
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     static TSettings? Deserialize<TSettings>(string settingsFilePath) where TSettings : ISettings
     {
-        // Read the named envelope without invoking reflection-based JSON metadata.
         using var readStream = new FileStream(
             settingsFilePath,
             FileMode.Open,
             FileAccess.Read,
-            FileShare.ReadWrite | FileShare.Delete);
+            FileShare.Read | FileShare.Delete);
+        return ReadEnvelope<TSettings>(readStream);
+    }
+
+    internal static TSettings? ReadEnvelope<TSettings>(Stream readStream) where TSettings : ISettings
+    {
+        // Read the named envelope without invoking reflection-based JSON metadata.
         using var document = JsonDocument.Parse(readStream);
-        if (document.RootElement.ValueKind != JsonValueKind.Null &&
+        if (document.RootElement.ValueKind == JsonValueKind.Object &&
             document.RootElement.TryGetProperty(TSettings.Name, out var settingsElement) &&
-            settingsElement.ValueKind != JsonValueKind.Null)
+            settingsElement.ValueKind == JsonValueKind.Object)
         {
             return SJsonSerializer.Deserialize(settingsElement, (JsonTypeInfo<TSettings>)TSettings.JsonTypeInfo);
         }
@@ -140,19 +125,40 @@ public interface ISettings<TSettings> : ISettings where TSettings : class, ISett
 
     sealed class OptionsMonitor : IOptionsMonitor<TSettings>, IOptions<TSettings>
     {
-        TSettings settings;
-        readonly string settingsFileName;
+        volatile TSettings settings;
         readonly string settingsFilePath;
-        readonly PhysicalFileProvider fileProvider;
+        bool readFailed;
+        internal bool Invalid { get; }
+        readonly IObservable<TSettings> changes;
 
         public OptionsMonitor(string settingsFilePath, TSettings? settings = default)
         {
             this.settingsFilePath = settingsFilePath;
             var settingsDirPath = Path.GetDirectoryName(settingsFilePath);
             settingsDirPath.ThrowIsNull();
-            this.settings = settings ?? ISettings.Deserialize<TSettings>(settingsFilePath) ?? new();
-            fileProvider = new(settingsDirPath);
-            settingsFileName = Path.GetFileName(settingsFilePath);
+            if (settings == null)
+            {
+                try
+                {
+                    settings = SettingsFile<TSettings>.Load(settingsFilePath, out var invalid);
+                    Invalid = invalid;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Never overwrite an inaccessible profile with startup defaults.
+                    Log.Error(TSettings.Name, ex, "Could not open settings. Saving is disabled until a successful reload.");
+                    Invalid = readFailed = true;
+                    settings = new();
+                }
+            }
+            this.settings = settings;
+            var fileName = Path.GetFileName(settingsFilePath);
+            // Each settings property subscribes separately. Read one snapshot per file notification.
+            changes = Observable.Using(
+                () => new PhysicalFileProvider(settingsDirPath),
+                provider => Observable.Create<TSettings>(observer => ChangeToken.OnChange(
+                    () => provider.Watch(fileName), () => Reload(observer))))
+                .Publish().RefCount();
         }
 
         TSettings IOptionsMonitor<TSettings>.CurrentValue => settings;
@@ -161,38 +167,50 @@ public interface ISettings<TSettings> : ISettings where TSettings : class, ISett
 
         TSettings IOptionsMonitor<TSettings>.Get(string? name) => settings;
 
-        TSettings? AllowNullDeserialize()
-        {
-            try
-            {
-                var settings = ISettings.Deserialize<TSettings>(settingsFilePath);
-                return settings;
-            }
-            catch
-            {
-                return default;
-            }
-        }
-
-        IDisposable? IOptionsMonitor<TSettings>.OnChange(Action<TSettings, string?> listener)
-            => ChangeToken.OnChange(() => fileProvider.Watch(settingsFileName), () =>
+        internal void Save(bool notRead)
         {
             lock (SettingsPropertyBase.GetSynchronizationRoot<TSettings>())
             {
-                var settings_ = AllowNullDeserialize();
-                if (settings_ != null)
-                {
-                    // 监听到的设置模型实例，如果和 new 一个空的数据一样的，就是默认值则忽略
-                    var newSettingsData = Serializable.SMP2(settings_);
-                    var emptySettingsData = Serializable.SMP2(new TSettings());
-                    if (newSettingsData.SequenceEqual(emptySettingsData))
-                        return;
+                if (readFailed)
+                    throw new IOException($"Cannot save {TSettings.Name} before the original settings can be read.");
 
-                    settings = settings_;
-                    listener.Invoke(settings, TSettings.Name);
-                }
+                SettingsFile<TSettings>.Save(settingsFilePath, settings, notRead);
             }
-        });
+        }
+
+        void Reload(IObserver<TSettings> observer)
+        {
+            lock (SettingsPropertyBase.GetSynchronizationRoot<TSettings>())
+            {
+                TSettings? latest;
+                try
+                {
+                    latest = ISettings.Deserialize<TSettings>(settingsFilePath);
+                }
+                catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+                {
+                    // An external editor may still be updating the file.
+                    return;
+                }
+
+                if (latest == null)
+                    return;
+                readFailed = false;
+                // One replace can raise zero, one or several events. Compare values instead of counting events.
+                if (SettingsFile<TSettings>.SameValues(latest, settings))
+                    return;
+
+                settings = latest;
+                observer.OnNext(latest);
+            }
+        }
+
+        IDisposable IOptionsMonitor<TSettings>.OnChange(Action<TSettings, string?> listener)
+            => changes.Subscribe(value =>
+            {
+                try { listener(value, TSettings.Name); }
+                catch (Exception ex) { Log.Error(TSettings.Name, ex, "Settings change listener failed."); }
+            });
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -213,93 +231,24 @@ public interface ISettings<TSettings> : ISettings where TSettings : class, ISett
         options = default;
         @delegate = default;
 
-        var type = typeof(TSettings);
         if (!Register<TSettings>())
             return default;
 
-        TSettings? settings = default;
-
-        var settingsFilePath = GetFilePath(type, TSettings.Name, appDataDirectory);
-
-        bool writeFile = false;
-        if (directoryExists)
-        {
-            if (!File.Exists(settingsFilePath))
-            {
-                writeFile = true;
-            }
-        }
-        else
-        {
-            writeFile = true;
-        }
-
-        bool isInvalid = false;
-        if (writeFile)
-        {
-            using var ms = new MemoryStream();
-            settings = new();
-            settings.Save_____(ms);
-            ms.Position = 0;
-            using var fs = File.Create(settingsFilePath);
-            ms.CopyTo(fs);
-            fs.Flush();
-            fs.SetLength(fs.Position);
-        }
-        else
-        {
-            try
-            {
-                settings = ISettings.Deserialize<TSettings>(settingsFilePath) ?? new();
-            }
-            catch
-            {
-                settings = new();
-                isInvalid = true;
-
-                // 尝试将错误的配置保存为 .json.load.bak 防止启动软件当前配置被覆盖
-                if (!SettingsExtensions.IsZeroFile(settingsFilePath))
-                {
-                    var settingsFilePath_load_bak = $"{settingsFilePath}.load.bak";
-                    try
-                    {
-                        IOPath.FileIfExistsItDelete(settingsFilePath_load_bak);
-                        File.Move(settingsFilePath,
-                            settingsFilePath_load_bak, true);
-                    }
-                    catch
-                    {
-
-                    }
-                }
-            }
-        }
-
-        var monitor = new OptionsMonitor(settingsFilePath, settings);
+        // directoryExists is a startup hint only. Another process can create the file at any time.
+        var path = Path.Combine(appDataDirectory ?? IOPath.AppDataDirectory, DirName, TSettings.Name + FileEx.JSON);
+        var monitor = new OptionsMonitor(path);
         @delegate = s =>
         {
             s.AddSingleton<IOptions<TSettings>>(_ => monitor);
             s.AddSingleton<IOptionsMonitor<TSettings>>(_ => monitor);
         };
         options = monitor;
-        return isInvalid;
+        return monitor.Invalid;
     }
 }
 
 internal static class SettingsExtensions
 {
-    internal static bool IsZeroFile(string filePath, bool @catch = true)
-    {
-        try
-        {
-            return new FileInfo(filePath).Length == 0;
-        }
-        catch
-        {
-            return @catch;
-        }
-    }
-
     /// <summary>
     /// 将实例序列化为字符串
     /// </summary>
@@ -333,99 +282,7 @@ internal static class SettingsExtensions
         utf8Json.Flush();
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    public static void TrySave_____<TSettings>(IOptionsMonitor<TSettings> optionsMonitor, string? notRead = null) where TSettings : class, ISettings
-    {
-        var settingsFilePath = ISettings.GetFilePath(typeof(TSettings), TSettings.Name);
-
-        lock (SettingsPropertyBase.GetSynchronizationRoot<TSettings>())
-        {
-            var settings = optionsMonitor.CurrentValue;
-            var settingsType = typeof(TSettings);
-            SettingsPropertyBase.SetSaveStatus(settingsType);
-
-            try
-            {
-                if (notRead != bool.TrueString) // 通过读取配置文件与内存中的配置进行比较
-                {
-                    try
-                    {
-                        if (File.Exists(settingsFilePath))
-                        {
-                            var settingsByRead = ISettings.Deserialize<TSettings>(settingsFilePath);
-                            if (settingsByRead != default)
-                            {
-                                // 使用 MemoryPack 序列化两者比较相等
-                                var right = Serializable.SMP2(settingsByRead);
-                                var left = Serializable.SMP2(settings);
-                                if (left.SequenceEqual(right))
-                                    return;
-                            }
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        Debug.WriteLine(ex);
-                    }
-                }
-
-                static FileStream? OpenOrCreate(string path)
-                {
-                    try
-                    {
-                        return new FileStream(
-                                        path,
-                                        FileMode.OpenOrCreate,
-                                        FileAccess.Write,
-                                        FileShare.ReadWrite | FileShare.Delete);
-                    }
-                    catch (Exception ex)
-                    {
-#if DEBUG
-                        Console.WriteLine(ex);
-#endif
-                        return default;
-                    }
-                }
-
-                try
-                {
-                    if (!SettingsExtensions.IsZeroFile(settingsFilePath))
-                    {
-                        var settingsFilePath2 = $"{settingsFilePath}.save.bak";
-                        IOPath.FileTryDelete(settingsFilePath2);
-                        File.Move(settingsFilePath, settingsFilePath2, true);
-                    }
-                }
-                catch (Exception ex)
-                {
-#if DEBUG
-                    Console.WriteLine("bak settings file fail, ex: " + ex);
-#endif
-                }
-
-                Policy.Handle<Exception>().Retry(3).Execute(() =>
-                {
-                    var dirPath = Path.GetDirectoryName(settingsFilePath);
-                    if (dirPath != null) IOPath.DirCreateByNotExists(dirPath);
-                    using var writeStream = OpenOrCreate(settingsFilePath);
-                    if (writeStream == null)
-                    {
-                        using var memoryStream = new MemoryStream();
-                        Save_____(settings, memoryStream);
-                        var bytes = memoryStream.ToByteArray();
-                        File.WriteAllBytes(settingsFilePath, bytes);
-                    }
-                    else
-                    {
-                        Save_____(settings, writeStream);
-                    }
-                });
-
-            }
-            finally
-            {
-            }
-        }
-    }
+    internal static void TrySave_____<TSettings>(IOptionsMonitor<TSettings> optionsMonitor, bool notRead = false)
+        where TSettings : class, ISettings<TSettings>, new()
+        => ((ISettings<TSettings>.OptionsMonitor)optionsMonitor).Save(notRead);
 }

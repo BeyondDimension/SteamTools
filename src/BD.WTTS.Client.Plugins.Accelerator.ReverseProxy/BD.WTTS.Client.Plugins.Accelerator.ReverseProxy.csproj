@@ -9,6 +9,7 @@
 		<SelfContained>false</SelfContained>
 		<DefineConstants>APP_REVERSE_PROXY;NONE_UI;$(DefineConstants)</DefineConstants>
 		<ApplicationManifest>Properties\app.manifest</ApplicationManifest>
+		<AvaloniaIncludeApplicationIconAsWindowIcon>false</AvaloniaIncludeApplicationIconAsWindowIcon>
 	</PropertyGroup>
 
 	<!-- Keep executable host settings local so restore can evaluate the IPC library's legacy targets. -->
@@ -21,10 +22,27 @@
 		<PublishAot>true</PublishAot>
 		<SelfContained>true</SelfContained>
 		<OptimizationPreference Condition="'$(OptimizationPreference)' == ''">Size</OptimizationPreference>
-        <!-- On Windows dehydration saves disk bytes but materializes runtime data in private memory. -->
-        <IlcDehydrate Condition="'$(IlcDehydrate)' == '' AND $(RuntimeIdentifier.StartsWith('win-'))">false</IlcDehydrate>
+		<IlcFoldIdenticalMethodBodies Condition="'$(IlcFoldIdenticalMethodBodies)' == '' AND '$(RuntimeIdentifier)' == 'win-x64' AND '$(OptimizationPreference)' == 'Size'">true</IlcFoldIdenticalMethodBodies>
+		<!-- On Windows dehydration saves disk bytes but materializes runtime data in private memory. -->
+		<IlcDehydrate Condition="'$(IlcDehydrate)' == '' AND $(RuntimeIdentifier.StartsWith('win-'))">false</IlcDehydrate>
 		<InvariantGlobalization>false</InvariantGlobalization>
+		<UseSystemResourceKeys>true</UseSystemResourceKeys>
+		<HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+		<MetricsSupport>false</MetricsSupport>
+		<XmlResolverIsNetworkingEnabledByDefault>false</XmlResolverIsNetworkingEnabledByDefault>
 	</PropertyGroup>
+
+	<PropertyGroup>
+		<!-- GC 配置：后台反向代理优先控制常驻内存 -->
+		<ServerGarbageCollection>false</ServerGarbageCollection>
+		<RetainVMGarbageCollection>false</RetainVMGarbageCollection>
+		<ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<RuntimeHostConfigurationOption Include="System.GC.HighMemoryPercent" Value="75" />
+		<RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" Condition="'$(WttsNativeAot)' == 'true' AND '$(RuntimeIdentifier)' == 'win-x64'" />
+	</ItemGroup>
 
 	<PropertyGroup>
 		<ApplicationIcon Condition="'$(Configuration)'=='Release'">..\..\res\icons\app\v3\Icon.ico</ApplicationIcon>
@@ -107,6 +125,7 @@
 		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator\Enums\ProxyMode.cs">
 			<LinkBase>Enums</LinkBase>
 		</Compile>
+		<Compile Include="..\BD.WTTS.Client.Plugins.Accelerator\Models\ScriptUserAgentScope.cs" Link="Models\ScriptUserAgentScope.cs" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -131,7 +150,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\..\ref\WTTS.MicroServices.ClientSDK\src\BD.WTTS.MicroServices.Primitives.Models\BD.WTTS.MicroServices.Primitives.Models.csproj" />
+		<ProjectReference Include="..\..\ref\WTTS.MicroServices.ClientSDK\src\BD.WTTS.Primitives.Models\BD.WTTS.Primitives.Models.csproj" />
 		<ProjectReference Include="..\BD.WTTS.Client.IPC\BD.WTTS.Client.IPC.csproj" />
 	</ItemGroup>
 

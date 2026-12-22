@@ -10,10 +10,14 @@ internal static class CertificateFailurePresenter
         StartProxyResultCode.GenerateCerFilePathFail or
         StartProxyResultCode.GetCertificatePackableFail or
         StartProxyResultCode.GetX509Certificate2Fail or
-        StartProxyResultCode.TrustRootCertificateFail;
+        StartProxyResultCode.TrustRootCertificateFail or
+        StartProxyResultCode.TrustRootCertificateCanceled;
 
     internal static async Task ShowAsync(StartProxyResultCode code)
     {
+        if (code == StartProxyResultCode.TrustRootCertificateCanceled)
+            return;
+
         if (OperatingSystem.IsWindows() &&
             code is (StartProxyResultCode.KeyIsolationServiceDisabled or StartProxyResultCode.KeyIsolationServiceStopped))
         {

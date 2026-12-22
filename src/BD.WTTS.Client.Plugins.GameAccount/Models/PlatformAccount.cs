@@ -1,4 +1,5 @@
 using Avalonia.Platform;
+using Avalonia.Threading;
 using BD.WTTS.Properties;
 using FluentAvalonia.Interop;
 using SkiaSharp;
@@ -94,29 +95,40 @@ public sealed partial class PlatformAccount
         {
             HasLoadedUsers = false;
             UsersLoadException = null;
-            IsLoading = true;
             var loadedSteamPath = IsSteamPlatform ? ExePath : null;
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                IsLoading = true;
+                Accounts.Clear();
+            });
             try
             {
-                Accounts.Clear();
                 var users = await platformSwitcher.GetUsers(this, () =>
                 {
-                    if (Accounts.Any_Nullable())
-                        foreach (var user in Accounts)
-                        {
-                            if (user is SteamAccount su)
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (Accounts.Any_Nullable())
+                            foreach (var user in Accounts)
                             {
-                                su.RaisePropertyChanged(nameof(su.ImagePath));
-                                su.RaisePropertyChanged(nameof(su.AvatarFramePath));
+                                if (user is SteamAccount su)
+                                {
+                                    su.RaisePropertyChanged(nameof(su.ImagePath));
+                                    su.RaisePropertyChanged(nameof(su.AvatarFramePath));
+                                }
                             }
-                        }
+                    });
                 });
 
                 if (!IsSteamPlatform || string.Equals(loadedSteamPath, ExePath, StringComparison.Ordinal))
                 {
-                    if (users.Any_Nullable())
-                        Accounts = new ObservableCollection<IAccount>(users.OrderByDescending(x => x.LastLoginTime));
-                    HasLoadedUsers = true;
+                    var ordered = users.Any_Nullable()
+                        ? new ObservableCollection<IAccount>(users.OrderByDescending(x => x.LastLoginTime))
+                        : new ObservableCollection<IAccount>();
+                    await Dispatcher.UIThread.InvokeAsync(() =>
+                    {
+                        Accounts = ordered;
+                        HasLoadedUsers = true;
+                    });
                 }
             }
             catch (Exception ex)
@@ -126,7 +138,7 @@ public sealed partial class PlatformAccount
             }
             finally
             {
-                IsLoading = false;
+                await Dispatcher.UIThread.InvokeAsync(() => IsLoading = false);
                 Volatile.Write(ref loadingUsers, 0);
                 if (IsSteamPlatform && !string.Equals(loadedSteamPath, ExePath, StringComparison.Ordinal))
                     LoadUsers();
@@ -168,9 +180,10 @@ public sealed partial class PlatformAccount
                 IcoEncoder.Encode(fs, bitmaps);
                 fs.Flush();
             }
+            var shortcutFileName = SanitizeShortcutFileName(acc.DisplayName ?? acc.AccountName ?? acc.AccountId ?? "SteamAccount");
             var deskTopPath = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                $"{acc.DisplayName ?? acc.AccountName ?? acc.AccountId}.lnk");
+                $"{shortcutFileName}.lnk");
 
             var processPath = Environment.ProcessPath;
             processPath.ThrowIsNull();
@@ -178,11 +191,27 @@ public sealed partial class PlatformAccount
             {
                 platformSwitcher.CreateSystemProtocol(processPath);
             }
-            var args = $"-clt steam -account {acc.AccountName}";
+
+            var accountName = acc.AccountName ?? acc.AccountId ?? string.Empty;
+            var appExecutionAliasPath = DesktopBridge.IsRunningAsUwp ? DesktopBridgeHelper.TryGetAppExecutionAliasPath() : null;
+            var explorerPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            var canUseProtocol = BD.WTTS.Services.Implementation.WindowsPlatformServiceImpl.CanCustomUrlSchemeActivateCurrentApp(
+                DesktopBridge.IsRunningAsUwp,
+                processPath,
+                appExecutionAliasPath,
+                BD.WTTS.Services.Implementation.WindowsPlatformServiceImpl.QueryProtocolExecutable());
+            var (targetPath, shortcutArgs) = ResolveAccountShortcutTarget(
+                accountName,
+                processPath,
+                DesktopBridge.IsRunningAsUwp,
+                appExecutionAliasPath,
+                File.Exists(explorerPath) ? explorerPath : null,
+                canUseProtocol);
+
             await platformSwitcher.CreateLoginShortcut(
                 deskTopPath,
-                $"{Constants.CUSTOM_URL_SCHEME}args/{HttpUtility.UrlEncode(args)}",
-                null,
+                targetPath,
+                shortcutArgs,
                 null,
                 null,
                 savePath,
@@ -200,6 +229,56 @@ public sealed partial class PlatformAccount
             ex.LogAndShowT(nameof(PlatformAccount));
         }
 #endif
+    }
+
+    public static (string TargetPath, string Arguments) ResolveAccountShortcutTarget(
+        string accountName,
+        string processPath,
+        bool isRunningAsUwp,
+        string? appExecutionAliasPath,
+        string? explorerPath,
+        bool canUseCustomUrlScheme = true)
+    {
+        var cliArgs = $"-clt steam -account {QuoteShortcutArgument(accountName)}";
+
+        // 统一优先使用 spp:// 协议：通过 explorer.exe 触发 ShellExecute，
+        // Store (MSIX) 版走 AppX 协议激活（无需 HKCR\spp\shell\open\command），
+        // 非 Store 版在系统确实把 spp:// 路由给当前程序时走 HKCU\Software\Classes\spp。
+        if (canUseCustomUrlScheme && !string.IsNullOrWhiteSpace(explorerPath))
+        {
+            var protocolUri = $"{Constants.CUSTOM_URL_SCHEME}args/{Uri.EscapeDataString(cliArgs)}";
+            return (explorerPath, $"\"{protocolUri}\"");
+        }
+
+        // 仅当 spp:// 无法路由到当前程序（例如同机安装了 Store 版导致 AppX 接管 spp://）
+        // 或 explorer.exe 不可用时，才回退到直接启动参数
+        if (isRunningAsUwp && !string.IsNullOrWhiteSpace(appExecutionAliasPath))
+        {
+            return (appExecutionAliasPath, cliArgs);
+        }
+
+        return (processPath, cliArgs);
+    }
+
+    public static string SanitizeShortcutFileName(string name)
+    {
+        var invalidChars = Path.GetInvalidFileNameChars();
+        var sb = new StringBuilder(name.Length);
+        foreach (var ch in name)
+        {
+            sb.Append(Array.IndexOf(invalidChars, ch) >= 0 ? '_' : ch);
+        }
+        var sanitized = sb.ToString().Trim().TrimEnd('.');
+        return string.IsNullOrWhiteSpace(sanitized) ? "SteamAccount" : sanitized;
+    }
+
+    static string QuoteShortcutArgument(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return "\"\"";
+        return value.Any(char.IsWhiteSpace) || value.Contains('"')
+            ? $"\"{value.Replace("\"", "\\\"")}\""
+            : value;
     }
 
     async Task<SKBitmap> Decode(string? avatarImgPath)

@@ -14,7 +14,8 @@ namespace BD.WTTS.Services.Implementation;
 /// </summary>
 public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
 {
-    bool disposedValue;
+    int disposedState;
+    bool IsDisposed => Volatile.Read(ref disposedState) != 0;
     IpcProvider? ipcProvider;
     readonly ILogger logger;
     readonly List<string> moduleNames = new();
@@ -53,6 +54,7 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
     }
 
     readonly ConcurrentDictionary<string, Process> subProcesses = new();
+    readonly ConcurrentDictionary<string, PeerProxy> connectedPeers = new();
     readonly ConcurrentDictionary<string, Func<IPCMainProcessService, ValueTask<Process?>>> startSubProcesses = new();
     readonly ConcurrentBag<string> isReconnected = new();
 
@@ -60,6 +62,12 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
     {
         if (process == null)
             return;
+
+        if (IsDisposed)
+        {
+            TryTerminateProcess(process);
+            return;
+        }
 
         if (subProcesses.TryGetValue(moduleName, out var process1))
         {
@@ -90,10 +98,41 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
         {
             subProcesses.TryAdd(moduleName, process);
         }
+
+        // 若 AddSubProcess 与 DisposeAsyncCore 并发交叉，确保不会漏掉刚登记的子进程。
+        if (IsDisposed && subProcesses.TryRemove(moduleName, out var raceProcess))
+        {
+            TryTerminateProcess(raceProcess);
+        }
+    }
+
+    static void TryTerminateProcess(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+                process.KillEntireProcessTree();
+        }
+        catch
+        {
+        }
+        finally
+        {
+            try
+            {
+                process.Dispose();
+            }
+            catch
+            {
+            }
+        }
     }
 
     public Process? AddDaemonWithStartSubProcess(string moduleName, Func<IPCMainProcessService, Process?> @delegate)
     {
+        if (IsDisposed)
+            return null;
+
         ValueTask<Process?> StartSubProcessDelegate(IPCMainProcessService ipc)
         {
             var process = @delegate(ipc);
@@ -115,6 +154,9 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
 
     public async ValueTask<Process?> AddDaemonWithStartSubProcessAsync(string moduleName, Func<IPCMainProcessService, ValueTask<Process?>> @delegate)
     {
+        if (IsDisposed)
+            return null;
+
         if (startSubProcesses.ContainsKey(moduleName))
         {
             startSubProcesses[moduleName] = @delegate;
@@ -194,6 +236,10 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
 #endif
             )
         {
+#if WINDOWS
+            // 若此前提权失败/被取消，重置状态；随后 StartProcessAsAdministratorAsync 访问 IPCRoot.Instance 时按需启动。
+            IPlatformService.IPCRoot.ResetIfFailed();
+#endif
             var psi_ = Serializable.SMP2(psi);
             var startPid = await IPlatformService.Instance.StartProcessAsAdministratorAsync(psi_);
             if (startPid == default)
@@ -256,7 +302,14 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
         ipcProvider.StartServer();
 
 #if WINDOWS
-        // 启动管理员权限服务进程
+        // 注册按需惰性启动回调：已提权或未触发管理员专属操作时不常驻额外的 -clt sudo 进程，节省内存与启动耗时。
+        IPlatformService.IPCRoot.SetStarter(StartAdministratorServiceInBackground);
+#endif
+    }
+
+#if WINDOWS
+    void StartAdministratorServiceInBackground()
+    {
         Task2.InBackground(async () =>
         {
             try
@@ -264,26 +317,48 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
                 var processPath = Environment.ProcessPath;
                 processPath.ThrowIsNull();
                 var pipeName = ipcProvider.ThrowIsNull().IpcContext.PipeName;
+                var pid = Environment.ProcessId;
                 const string arguments_ =
                     $"-clt {IPlatformService.IPCRoot.CommandName} {IPlatformService.IPCRoot.args_PipeName} {{0}} {IPlatformService.IPCRoot.args_ProcessId} {{1}}";
                 var arguments = string.Format(arguments_, pipeName, pid);
+                var wasCanceled = false;
                 var process = await AddDaemonWithStartSubProcessAsync(IPlatformService.IPCRoot.moduleName, async _ =>
                 {
-                    return await Policy.HandleResult<Process?>(x => x == null)
-                        .RetryAsync(3)
-                        .ExecuteAsync(async () =>
+                    // 非管理员进程需要弹出 UAC（如 MSIX 商店版），绝不在用户取消或失败时连续重试弹框，避免多次 UAC 骚扰。
+                    var maxAttempts = WindowsPlatformServiceImpl.IsPrivilegedProcess ? 4 : 1;
+                    for (var attempt = 0; attempt < maxAttempts; attempt++)
                     {
                         if (OSShuttingDownHelper.IsSystemShuttingDown())
                             return null;
-                        return await WindowsPlatformServiceImpl.StartAsAdministrator(processPath, arguments);
-                    });
+                        var (started, canceled) = WindowsPlatformServiceImpl.StartAsAdministratorWithStatus(processPath, arguments);
+                        if (canceled)
+                        {
+                            wasCanceled = true;
+                            return null;
+                        }
+                        if (started != null)
+                            return started;
+                    }
+                    return null;
                 });
                 if (process == null)
-                    throw new InvalidOperationException("The administrator service could not be started or elevation was canceled.");
-                process.EnableRaisingEvents = true;
-                process.Exited += (_, _) => AdministratorExited(process);
-                if (process.HasExited)
-                    AdministratorExited(process);
+                {
+                    var message = wasCanceled
+                        ? "The administrator service elevation was canceled by the user."
+                        : "The administrator service could not be started.";
+                    throw new InvalidOperationException(message);
+                }
+                try
+                {
+                    process.EnableRaisingEvents = true;
+                    process.Exited += (_, _) => AdministratorExited(process);
+                    if (process.HasExited)
+                        AdministratorExited(process);
+                }
+                catch (Win32Exception)
+                {
+                    // Medium IL 句柄无法监听高权限子进程退出时依赖 IPC 连接状态。
+                }
             }
             catch (Exception ex)
             {
@@ -294,22 +369,34 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
 
         void AdministratorExited(Process process)
         {
-            if (disposedValue || IPlatformService.IPCRoot.Instance.IsCompleted)
+            if (IsDisposed || IPlatformService.IPCRoot.IsCompleted)
                 return;
-            var exception = new InvalidOperationException($"The administrator service exited before IPC connected (exit {process.ExitCode}).");
+            int exitCode;
+            try
+            {
+                exitCode = process.ExitCode;
+            }
+            catch
+            {
+                exitCode = -1;
+            }
+            var exception = new InvalidOperationException($"The administrator service exited before IPC connected (exit {exitCode}).");
             IPlatformService.IPCRoot.FailInitialization(exception);
             logger.LogError(exception, "Administrator IPC initialization failed.");
         }
-#endif
     }
+#endif
 
     async void IpcProvider_PeerConnected(object? sender, PeerConnectedArgs e)
     {
 #if DEBUG
         logger.LogInformation("收到 {peerName} 连接", e.Peer.PeerName);
 #endif
-        var pipeName = ipcProvider.ThrowIsNull().IpcContext.PipeName;
+        var pipeName = ipcProvider?.IpcContext.PipeName;
+        if (IsDisposed || string.IsNullOrEmpty(pipeName))
+            return;
         var moduleName = e.Peer.PeerName.TrimStart($"{pipeName}_");
+        connectedPeers[moduleName] = e.Peer;
 
         var isReconnected = this.isReconnected.Contains(moduleName);
         if (!isReconnected) this.isReconnected.Add(moduleName);
@@ -376,7 +463,7 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
 
                     peer.PeerConnectionBroken += async (_, _) =>
                     {
-                        if (disposedValue || ipcProvider == null)
+                        if (IsDisposed || ipcProvider == null)
                             return; // 被释放或者 ipc 提供者为 null 则跳过
 #if DEBUG
                         logger.LogError("连接断开 {peerName}", peer.PeerName);
@@ -403,24 +490,24 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
                         if (subProcesses.TryGetValue(moduleName, out var subProcess))
                         {
                             subProcesses.TryRemove(moduleName, out var _);
-                            if (!subProcess.HasExited)
+                            try
                             {
-                                subProcess.WaitForExit(3700);
                                 if (!subProcess.HasExited)
                                 {
-                                    try
+                                    subProcess.WaitForExit(3700);
+                                    if (!subProcess.HasExited)
                                     {
                                         subProcess.KillEntireProcessTree();
                                     }
-                                    catch
-                                    {
-
-                                    }
                                 }
+                            }
+                            catch
+                            {
+
                             }
                         }
 
-                        if (startSubProcesses.TryGetValue(moduleName, out var startSubProcess))
+                        if (!IsDisposed && startSubProcesses.TryGetValue(moduleName, out var startSubProcess))
                         {
                             // 连接断开时重新启动进程
                             await startSubProcess.Invoke(this);
@@ -559,30 +646,95 @@ public sealed partial class IPCMainProcessServiceImpl : IPCMainProcessService
 
     async ValueTask DisposeAsyncCore()
     {
-        if (!disposedValue)
-        {
-            //if (moduleNames.Count != 0)
-            //{
-            //    await ExitModules(moduleNames);
-            //}
+        if (Interlocked.Exchange(ref disposedState, 1) != 0)
+            return;
 
-            // 释放托管状态(托管对象)
+        // 先置释放标志并清空拉起委托，防止关闭管道触发 PeerConnectionBroken 时重新拉起子进程。
+        startSubProcesses.Clear();
+#if WINDOWS
+        IPlatformService.IPCRoot.SetStarter(null);
+        IPlatformService.IPCRoot.FailInitialization(new OperationCanceledException("IPC main process is shutting down."));
+#endif
+
+        var peers = connectedPeers.ToArray();
+        connectedPeers.Clear();
+        var processes = subProcesses.ToArray();
+        subProcesses.Clear();
+
+        var provider = ipcProvider;
+        if (provider != null && peers.Length > 0)
+        {
+            // 先通过 IPC 优雅通知已连接子进程退出（在 MSIX 中等权限主进程 -> 高权限子进程下同样有效）。
+            var notifyTasks = new Task[peers.Length];
+            for (var i = 0; i < peers.Length; i++)
+            {
+                var peer = peers[i].Value;
+                notifyTasks[i] = Task.Run(() =>
+                {
+                    try
+                    {
+                        provider.CreateIpcProxy<IPCSubProcessModuleService>(peer).Dispose();
+                    }
+                    catch
+                    {
+                    }
+                });
+            }
+
             try
             {
-                ipcProvider?.Dispose();
+                await Task.WhenAll(notifyTasks).WaitAsync(TimeSpan.FromMilliseconds(800)).ConfigureAwait(false);
             }
-            catch (InvalidOperationException)
+            catch
             {
-                // Unhandled exception. System.InvalidOperationException: 未启动之前，不能获取 IpcServerService 属性的值
-                // at dotnetCampus.Ipc.Pipes.IpcProvider.get_IpcServerService()
-                // at dotnetCampus.Ipc.Pipes.IpcProvider.Dispose()
-                // at BD.WTTS.Services.Implementation.IPCServiceImpl.Dispose(Boolean disposing)
             }
+        }
 
-            // 释放未托管的资源(未托管的对象)并重写终结器
-            // 将大型字段设置为 null
-            ipcProvider = null;
-            disposedValue = true;
+        // 释放托管状态(托管对象)
+        provider = Interlocked.Exchange(ref ipcProvider, null);
+        try
+        {
+            provider?.Dispose();
+        }
+        catch (InvalidOperationException)
+        {
+            // Unhandled exception. System.InvalidOperationException: 未启动之前，不能获取 IpcServerService 属性的值
+            // at dotnetCampus.Ipc.Pipes.IpcProvider.get_IpcServerService()
+            // at dotnetCampus.Ipc.Pipes.IpcProvider.Dispose()
+            // at BD.WTTS.Services.Implementation.IPCServiceImpl.Dispose(Boolean disposing)
+        }
+
+        // 短暂等待子进程自然退出，超时仍残留则直接清理整个进程树。
+        if (processes.Length > 0)
+        {
+            var deadline = Stopwatch.GetTimestamp() + Stopwatch.Frequency;
+            foreach (var (_, process) in processes)
+            {
+                try
+                {
+                    if (!process.HasExited)
+                    {
+                        var remainingMs = (int)Math.Max(0, (deadline - Stopwatch.GetTimestamp()) * 1000 / Stopwatch.Frequency);
+                        if (remainingMs > 0)
+                            process.WaitForExit(remainingMs);
+                        if (!process.HasExited)
+                            process.KillEntireProcessTree();
+                    }
+                }
+                catch
+                {
+                }
+                finally
+                {
+                    try
+                    {
+                        process.Dispose();
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
         }
     }
 }

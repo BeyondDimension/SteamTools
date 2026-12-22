@@ -17,9 +17,9 @@ public partial class ArchiSteamFarmServiceImpl : ReactiveObject, IArchiSteamFarm
 
     private bool _IsReadPasswordLine;
 
-    private HttpClient _httpClient = new();
+    private readonly HttpClient _httpClient = new();
 
-    private bool _IsWaitUserInput;
+    private volatile Process? waitingForInput;
 
     protected readonly IArchiSteamFarmWebApiService webApiService = IArchiSteamFarmWebApiService.Instance;
 
@@ -45,11 +45,11 @@ public partial class ArchiSteamFarmServiceImpl : ReactiveObject, IArchiSteamFarm
 
     public async Task ShellMessageInput(string data)
     {
-        if (ASFProcess is not null)
+        if (ASFProcess is { } process)
         {
-            if (_IsWaitUserInput) // 等待用户输入
+            if (ReferenceEquals(waitingForInput, process)) // 等待用户输入
             {
-                var sw = ASFProcess.StandardInput;
+                var sw = process.StandardInput;
                 sw.WriteLine(data);
             }
             else // ASF 命令
@@ -117,10 +117,11 @@ public partial class ArchiSteamFarmServiceImpl : ReactiveObject, IArchiSteamFarm
 
         KillASFProcess(); // 杀死未关闭的 ASF 进程
 
-        ASFProcess = StartAsync(SharedInfo.ASFExecuteFilePath);
-        ASFProcessId = ASFProcess?.Id;
+        var process = StartAsync(SharedInfo.ASFExecuteFilePath) ?? throw new InvalidOperationException("ASF did not start.");
+        ASFProcess = process;
+        ASFProcessId = process.Id;
 
-        Task2.InBackground(ReadOutPutData, true);
+        _ = Task.Run(() => ReadOutputAsync(process));
         AppDomain.CurrentDomain.ProcessExit += ExitHandler;
         AppDomain.CurrentDomain.UnhandledException += ExitHandler;
 
@@ -171,67 +172,20 @@ public partial class ArchiSteamFarmServiceImpl : ReactiveObject, IArchiSteamFarm
 
     private async Task<bool> CheckFileConsistence()
     {
-        var isConsistence = false;
-        if (File.Exists(SharedInfo.ASFExecuteFilePath))
+        var executable = SharedInfo.ASFExecuteFilePath;
+        if (!File.Exists(executable))
+            return false;
+
+        try
         {
-            try
-            {
-                var versionInfo = FileVersionInfo.GetVersionInfo(SharedInfo.ASFExecuteFilePath);
-
-                var fileName = "ASF-win-x64.zip";
-                var downloadUrl = $"https://github.com/JustArchiNET/ArchiSteamFarm/releases/download/{versionInfo.FileVersion}/{fileName}";
-                var savePath = Path.Combine(Plugin.Instance.AppDataDirectory, $"ASF-{versionInfo.FileVersion}", fileName);
-                var saveDir = Path.GetDirectoryName(savePath)!;
-
-                var destination_asfPath = Path.Combine(saveDir, Path.GetFileName(SharedInfo.ASFExecuteFilePath));
-                if (!File.Exists(destination_asfPath))
-                {
-                    Directory.CreateDirectory(saveDir);
-                    if (await DownloadASFRelease(downloadUrl, savePath))
-                        ZipFile.ExtractToDirectory(savePath, saveDir);
-                    else
-                        Toast.Show(ToastIcon.Error, BD.WTTS.Client.Resources.Strings.L10nAsf_Text096);
-                }
-
-                if (CalculateFileHash(SharedInfo.ASFExecuteFilePath) == CalculateFileHash(destination_asfPath))
-                    isConsistence = true;
-            }
-            catch (Exception)
-            {
-            }
-
+            var fileVersion = FileVersionInfo.GetVersionInfo(executable).FileVersion;
+            return Version.TryParse(fileVersion, out var version) &&
+                await AsfReleaseVerifier.VerifyAsync(_httpClient, Plugin.Instance.AppDataDirectory, version, executable);
         }
-        return isConsistence;
-
-        string CalculateFileHash(string filePath)
+        catch (Exception ex)
         {
-            using (var hasher = SHA256.Create())
-            using (var stream = new BufferedStream(File.OpenRead(filePath), 1200000))
-            {
-                byte[] hashBytes = hasher.ComputeHash(stream);
-                return BitConverter.ToString(hashBytes).Replace("-", "");
-            }
-        }
-
-        async Task<bool> DownloadASFRelease(string downloadUrl, string savePath)
-        {
-            try
-            {
-                HttpResponseMessage response = await _httpClient.GetAsync(downloadUrl);
-
-                // Ensure a successful response before proceeding
-                response.EnsureSuccessStatusCode();
-
-                using (var fileStream = new FileStream(savePath, FileMode.Create, FileAccess.Write, FileShare.None))
-                {
-                    await response.Content.CopyToAsync(fileStream);
-                }
-            }
-            catch (Exception ex)
-            {
-                return false;
-            }
-            return true;
+            Log.Error(TAG, ex, "Could not verify the ASF release.");
+            return false;
         }
     }
 
@@ -241,67 +195,33 @@ public partial class ArchiSteamFarmServiceImpl : ReactiveObject, IArchiSteamFarm
         ASFService.Current.SteamBotsSourceList.Clear();
     }
 
-    private async void ReadOutPutData()
+    private async Task ReadOutputAsync(Process process)
     {
-        using (StreamReader sr = ASFProcess!.StandardOutput)
+        try
         {
-            int readResult;
-            char ch;
-            StringBuilder sb = new();
-            var len = string.Empty;
-
-            while (ASFProcess is not null)
-            {
-                var readAsync = Task.Run(sr.Read);
-
-                await Task.WhenAny(readAsync, Task.Delay(TimeSpan.FromSeconds(3)));
-
-                _IsWaitUserInput = false;
-                if (!readAsync.IsCompleted)
+            using var reader = process.StandardOutput;
+            await AsfConsoleReader.ReadAsync(reader,
+                text =>
                 {
-                    if (sb.Length > 0)
-                    {
-                        len = sb.ToString();
-                        OnConsoleWirteLine?.Invoke(len);
-                        sb.Clear();
-                        _IsWaitUserInput = true;
-                    }
-                }
-
-                if (!readAsync.IsCompletedSuccessfully && ASF.IsReady)
-                    ASFService.Current.RefreshBots();
-
-                if ((readResult = await readAsync) != -1)
+                    if (ReferenceEquals(ASFProcess, process))
+                        OnConsoleWirteLine?.Invoke(text);
+                },
+                isPrompt =>
                 {
-                    ch = (char)readResult;
-                    sb.Append(ch);
-
-                    // Note the following common line feed chars:
-                    // \n - UNIX   \r\n - DOS   \r - Mac
-                    if (ch == '\r' || ch == '\n')
-                    {
-                        readResult = sr.Read();
-                        if (readResult != -1)
-                        {
-                            ch = (char)readResult;
-                            if (ch == '\n')
-                            {
-                                sb.Append(ch);
-                                len = sb.ToString();
-                                OnConsoleWirteLine?.Invoke(len);
-                                sb.Clear();
-                            }
-                            else
-                            {
-                                len = sb.ToString();
-                                OnConsoleWirteLine?.Invoke(len);
-                                sb.Clear();
-                                sb.Append(ch);
-                            }
-                        }
-                    }
-                }
-            }
+                    if (isPrompt && ReferenceEquals(ASFProcess, process))
+                        waitingForInput = process;
+                    else
+                        Interlocked.CompareExchange(ref waitingForInput, null, process);
+                },
+                () =>
+                {
+                    if (ReferenceEquals(ASFProcess, process) && ASF.IsReady)
+                        ASFService.Current.RefreshBots();
+                }).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(TAG, ex, "ASF console reader stopped.");
         }
     }
     #endregion

@@ -54,4 +54,14 @@
 			</Style>
 		</ControlTheme>
 	</Styles.Resources>
+
+	<Style Selector="ui|FATabViewItem /template/ Button#CloseButton">
+		<Setter Property="FontFamily" Value="{StaticResource SymbolThemeFontFamily}" />
+	</Style>
+	<Style Selector="ui|FATabView /template/ Button#AddButton">
+		<Setter Property="FontFamily" Value="{StaticResource SymbolThemeFontFamily}" />
+	</Style>
+	<Style Selector="uip|FATabViewListView RepeatButton#ScrollDecreaseButton, uip|FATabViewListView RepeatButton#ScrollIncreaseButton">
+		<Setter Property="FontFamily" Value="{StaticResource SymbolThemeFontFamily}" />
+	</Style>
 </Styles>

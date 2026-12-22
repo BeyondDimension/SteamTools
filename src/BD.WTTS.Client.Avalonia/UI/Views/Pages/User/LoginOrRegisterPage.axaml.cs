@@ -58,10 +58,9 @@ public partial class LoginOrRegisterPage : ReactiveUserControl<LoginOrRegisterWi
     {
         if (e is ProtocolActivatedEventArgs protocolArgs &&
             protocolArgs.Uri.ToString() is var loginUrl &&
-            loginUrl.StartsWith(Constants.UrlSchemes.Login, StringComparison.Ordinal))
+            loginUrl.StartsWith(Constants.UrlSchemes.Login, StringComparison.OrdinalIgnoreCase))
         {
-            //var token = loginUrl.TrimStart(Constants.UrlSchemes.Login);
-            var token = loginUrl[Constants.UrlSchemes.Login.Length..];
+            var token = loginUrl[Constants.UrlSchemes.Login.Length..].Trim().TrimEnd('/');
             await ThirdPartyLoginHelper.LoginForStr(token);
         }
     }

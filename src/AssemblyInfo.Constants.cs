@@ -5,7 +5,7 @@ namespace BD.WTTS;
 /// </summary>
 public static partial class AssemblyInfo
 {
-    const string Version2 = "3.3";
+    const string Version2 = "3.5";
 
     /// <summary>
     /// 语义化应用程序版本
@@ -117,6 +117,9 @@ false
 #else
         8000;
 #endif
+
+    public const int CertificateTrustIpcTimeout = 150_000;
+    public const int CertificateSetupIpcTimeout = CertificateTrustIpcTimeout * 2 + 30_000;
 
 #endif
 

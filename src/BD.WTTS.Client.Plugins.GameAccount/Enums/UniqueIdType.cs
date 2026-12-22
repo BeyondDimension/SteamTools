@@ -9,4 +9,5 @@ public enum UniqueIdType
     JSON_SELECT_FIRST,
     JSON_SELECT_LAST,
     FILE_MD5,
+    DPAPI_JSON_SELECT,
 }

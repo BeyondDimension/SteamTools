@@ -82,7 +82,7 @@ public static partial class PathHelper
                 ? IOPath.ExpandEnvironmentVariables(Path.Combine(fromPath, wildcard), folderPath)
                 : Path.Combine(localCachePath, fromPath, wildcard);
             toPath = toPath.Replace(wildcard, "");
-            toFullPath = IOPath.ExpandEnvironmentVariables(toPath);
+            toFullPath = IOPath.ExpandEnvironmentVariables(toPath, folderPath);
         }
 
         var platformService = IPlatformService.Instance;
@@ -107,13 +107,20 @@ public static partial class PathHelper
 
             // Handle "...\\*.log" or "...\\file_*", etc.
             // This is NOT recursive - Specify folders manually in JSON
-            _ = Directory.CreateDirectory(folder);
-            foreach (var f in Directory.GetFiles(folder, file))
+            if (!Directory.Exists(folder))
+                return false;
+            var matchedFiles = Directory.GetFiles(folder, file);
+            if (matchedFiles.Length == 0)
+                return false;
+            foreach (var f in matchedFiles)
             {
                 if (toFullPath == null)
                     return false;
                 if (toFullPath.Contains('*')) toFullPath = Path.GetDirectoryName(toFullPath);
                 var fullOutputPath = Path.Combine(toFullPath!, Path.GetFileName(f));
+                var outputDir = Path.GetDirectoryName(fullOutputPath);
+                if (!string.IsNullOrEmpty(outputDir))
+                    _ = Directory.CreateDirectory(outputDir);
                 platformService.CopyFile(f, fullOutputPath);
             }
 

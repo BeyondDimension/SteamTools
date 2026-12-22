@@ -1,3 +1,5 @@
+using Avalonia.Collections;
+using System.Collections.Specialized;
 using KeyValue = BD.SteamClient.Models.KeyValue;
 
 namespace BD.WTTS.UI.ViewModels;
@@ -10,6 +12,8 @@ public sealed class AchievementAppPageViewModel : WindowViewModel
     readonly StatsReply statsReply;
     readonly StatsReply storeReply;
     readonly CancellationTokenSource lifetime = new();
+    readonly SnapshotRows<AchievementInfo> achievementRows = new();
+    readonly SnapshotRows<StatInfo> statisticsRows = new();
     Task? currentSteamOperation;
     bool sessionInitialized;
     bool statsReady;
@@ -22,8 +26,10 @@ public sealed class AchievementAppPageViewModel : WindowViewModel
 
     public static string DisplayName => Constants.HARDCODED_APP_NAME + " | " + Strings.Achievement_Manage;
 
-    public IReadOnlyList<AchievementInfo> Achievements { get; private set; } = [];
-    public IReadOnlyList<StatInfo> Statistics { get; private set; } = [];
+    public IReadOnlyList<AchievementInfo> Achievements => achievementRows.Items;
+    public IReadOnlyList<StatInfo> Statistics => statisticsRows.Items;
+    public DataGridCollectionView AchievementView { get; }
+    public DataGridCollectionView StatisticsView { get; }
     public IReadOnlyList<AchievementSetOption> AchievementSets { get; private set; } = [];
     public int UnlockedAchievementCount { get; private set; }
     public int TotalAchievementCount => allAchievements.Count;
@@ -73,6 +79,9 @@ public sealed class AchievementAppPageViewModel : WindowViewModel
             foreach (var achievement in Achievements)
                 if (achievement.CanEdit)
                     achievement.IsChecked = value;
+            if (AchievementView.SortDescriptions.OfType<DataGridComparerSortDescription>()
+                .Any(static sort => ReferenceEquals(sort.SourceComparer, AchievementWindowSortComparers.Unlocked)))
+                AchievementView.Refresh();
             this.RaisePropertyChanged();
         }
     }
@@ -88,6 +97,8 @@ public sealed class AchievementAppPageViewModel : WindowViewModel
         this.steam = steam;
         statsReply = new((ulong)appid);
         storeReply = new((ulong)appid);
+        AchievementView = new(achievementRows);
+        StatisticsView = new(statisticsRows);
         Title = DisplayName;
     }
 
@@ -296,9 +307,9 @@ public sealed class AchievementAppPageViewModel : WindowViewModel
     {
         var setId = selectedAchievementSet?.Id;
         var text = searchText?.Trim();
-        Achievements = setId is null && string.IsNullOrEmpty(text) ? allAchievements : allAchievements.FindAll(item =>
+        achievementRows.Replace(setId is null && string.IsNullOrEmpty(text) ? allAchievements : allAchievements.FindAll(item =>
             (setId is null || (item.Set?.Id ?? 0) == setId) &&
-            (string.IsNullOrEmpty(text) || Matches(item.Name, text) || Matches(item.Description, text) || Matches(item.Set?.Name, text)));
+            (string.IsNullOrEmpty(text) || Matches(item.Name, text) || Matches(item.Description, text) || Matches(item.Set?.Name, text))));
         if (isCheckAll)
         {
             isCheckAll = false;
@@ -312,8 +323,8 @@ public sealed class AchievementAppPageViewModel : WindowViewModel
     void UpdateStatisticsFilter()
     {
         var text = searchText?.Trim();
-        Statistics = string.IsNullOrEmpty(text) ? allStatistics : allStatistics.FindAll(item =>
-            Matches(item.DisplayName, text) || Matches(item.Id, text));
+        statisticsRows.Replace(string.IsNullOrEmpty(text) ? allStatistics : allStatistics.FindAll(item =>
+            Matches(item.DisplayName, text) || Matches(item.Id, text)));
         this.RaisePropertyChanged(nameof(Statistics));
     }
 
@@ -483,6 +494,24 @@ public sealed class AchievementAppPageViewModel : WindowViewModel
         {
             lifetime.Dispose();
         }
+    }
+
+    // Keep the grid's collection view and sort descriptions while replacing the visible snapshot.
+    sealed class SnapshotRows<T> : IEnumerable<T>, INotifyCollectionChanged
+    {
+        public IReadOnlyList<T> Items { get; private set; } = [];
+        public event NotifyCollectionChangedEventHandler? CollectionChanged;
+
+        public void Replace(IReadOnlyList<T> items)
+        {
+            if (ReferenceEquals(Items, items)) return;
+
+            Items = items;
+            CollectionChanged?.Invoke(this, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+        }
+
+        public IEnumerator<T> GetEnumerator() => Items.GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     sealed class StatsReply(ulong gameId)

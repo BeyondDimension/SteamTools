@@ -79,10 +79,6 @@ global using Microsoft.Extensions.DependencyInjection;
 global using Microsoft.Extensions.DependencyInjection.Extensions;
 #endif
 
-#if WINDOWS && !APP_HOST && !APP_REVERSE_PROXY && !LIB_CLIENT_IPC && !__NOT_IMPORT_COMMON__
-global using System.Management;
-#endif
-
 #if !NONE_UI && (WINDOWS || APP_HOST) && !__NOT_IMPORT_COMMON__
 global using WPFMessageBox = MS.Win32.MessageBox;
 global using WPFMessageBoxButton = MS.Win32.MessageBoxButton;

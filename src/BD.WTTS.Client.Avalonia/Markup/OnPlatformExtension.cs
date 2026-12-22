@@ -13,6 +13,7 @@ public sealed class OnPlatformExtension : MarkupExtension<bool>
         member switch
         {
             "Windows" => OperatingSystem.IsWindows(),
+            "WindowsNonDesktopBridge" => OperatingSystem.IsWindows() && !DesktopBridge.IsRunningAsUwp,
             //"Windows7" => OperatingSystem2.IsWindows7(),
             "Windows10AtLeast" => OperatingSystem2.IsWindows10AtLeast(),
             "Windows11AtLeast" => OperatingSystem2.IsWindows11AtLeast(),

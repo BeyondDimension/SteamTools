@@ -17,7 +17,7 @@ using static BD.WTTS.Settings.Abstractions.IGameLibrarySettings;
 // ReSharper disable once CheckNamespace
 namespace BD.WTTS.Settings;
 
-[JsonSourceGenerationOptions(WriteIndented = true, IgnoreReadOnlyProperties = true, UseStringEnumConverter = true)]
+[JsonSourceGenerationOptions(WriteIndented = true, IgnoreReadOnlyProperties = true, UseStringEnumConverter = true, GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(GameLibrarySettings_))]
 internal partial class GameLibrarySettingsContext : JsonSerializerContext
 {

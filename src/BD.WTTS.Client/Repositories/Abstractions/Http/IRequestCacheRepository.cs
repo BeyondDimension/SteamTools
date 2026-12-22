@@ -5,6 +5,14 @@ namespace BD.WTTS.Repositories.Abstractions;
 
 public interface IRequestCacheRepository : IRequestCache
 {
+    /// <summary>Save an already validated image without buffering the response body again.</summary>
+    async Task SaveImageAsync(HttpRequestMessage request, byte[] image, CancellationToken cancellationToken)
+    {
+        // Existing repository implementations can still consume their usual response.
+        using var response = new HttpResponseMessage { Content = new ByteArrayContent(image) };
+        await SaveAsync(request, response, string.Empty, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// 根据主键更新使用时间
     /// </summary>

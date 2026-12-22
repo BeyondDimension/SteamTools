@@ -8,42 +8,32 @@ partial class App
 
     AppTheme IApplication.DefaultActualTheme => _DefaultActualTheme;
 
-    AppTheme mTheme = _DefaultActualTheme;
+    AppTheme? mTheme;
 
     public AppTheme Theme
     {
-        get => mTheme;
+        get => mTheme ?? _DefaultActualTheme;
         set
         {
             if (value == mTheme) return;
-            AppTheme switch_value = value;
-
             if (value == AppTheme.FollowingSystem)
             {
-                var dps = IPlatformService.Instance;
-                var isLightOrDarkTheme = dps.IsLightOrDarkTheme;
-                if (isLightOrDarkTheme.HasValue)
-                {
-                    switch_value = IApplication.GetAppThemeByIsLightOrDarkTheme(isLightOrDarkTheme.Value);
-                    dps.SetLightOrDarkThemeFollowingSystem(true);
-                    if (switch_value == mTheme) goto setValue;
-                }
+                var platform = IPlatformService.Instance;
+                // Subscribe before the first read, including startup in automatic mode.
+                platform.SetLightOrDarkThemeFollowingSystem(true);
+                if (platform.IsLightOrDarkTheme is bool light)
+                    SetThemeNotChangeValue(IApplication.GetAppThemeByIsLightOrDarkTheme(light));
+                else
+                    RequestedThemeVariant = ThemeVariant.Default;
             }
-            else if (mTheme == AppTheme.FollowingSystem)
+            else
             {
-                var dps = IPlatformService.Instance;
-                dps.SetLightOrDarkThemeFollowingSystem(false);
-                var isLightOrDarkTheme = dps.IsLightOrDarkTheme;
-                if (isLightOrDarkTheme.HasValue)
-                {
-                    var mThemeFS = IApplication.GetAppThemeByIsLightOrDarkTheme(isLightOrDarkTheme.Value);
-                    if (mThemeFS == switch_value) goto setValue;
-                }
+                if (mTheme == AppTheme.FollowingSystem)
+                    IPlatformService.Instance.SetLightOrDarkThemeFollowingSystem(false);
+                // A fixed selection must stay fixed even when it matches today's OS mode.
+                SetThemeNotChangeValue(value);
             }
-
-            SetThemeNotChangeValue(switch_value);
-
-        setValue: mTheme = value;
+            mTheme = value;
         }
     }
 

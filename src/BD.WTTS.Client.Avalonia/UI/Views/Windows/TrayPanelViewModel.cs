@@ -5,7 +5,7 @@ namespace BD.WTTS.UI.Views.Windows;
 
 sealed class TrayPanelViewModel : ReactiveObject, IDisposable
 {
-    const string NoSample = "—";
+    const string NoSample = TrayAccelerationText.NoSample;
 
     readonly SerialDisposable acceleratorSubscription = new();
     readonly SerialDisposable accountSubscription = new();
@@ -42,7 +42,7 @@ sealed class TrayPanelViewModel : ReactiveObject, IDisposable
     public object? AccelerationCommandParameter => accelerator?.CommandParameter;
     public bool IsAccelerationOn => IsOn(acceleratorState);
     public bool CanToggleAcceleration => AccelerationCommand != null && CanToggle(acceleratorState);
-    public string AccelerationStatus => StatusText(acceleratorState);
+    public string AccelerationStatus => TrayAccelerationText.StatusText(acceleratorState);
     public bool HasAccelerationSession => accelerationSession != null;
     public IReadOnlyList<string> AccelerationProjects => accelerationSession?.Projects ?? [];
     public bool HasAccelerationProjects => AccelerationProjects.Count > 0;
@@ -183,16 +183,9 @@ sealed class TrayPanelViewModel : ReactiveObject, IDisposable
         var previous = traffic;
         traffic = sample;
         if (previous?.UploadedBytes != sample?.UploadedBytes || previous?.UploadBytesPerSecond != sample?.UploadBytesPerSecond)
-            this.RaiseAndSetIfChanged(ref uploadTraffic, sample is { } up ? FormatTraffic(up.UploadBytesPerSecond, up.UploadedBytes) : NoSample, nameof(UploadTraffic));
+            this.RaiseAndSetIfChanged(ref uploadTraffic, sample is { } up ? TrayAccelerationText.FormatTraffic(up.UploadBytesPerSecond, up.UploadedBytes) : NoSample, nameof(UploadTraffic));
         if (previous?.DownloadedBytes != sample?.DownloadedBytes || previous?.DownloadBytesPerSecond != sample?.DownloadBytesPerSecond)
-            this.RaiseAndSetIfChanged(ref downloadTraffic, sample is { } down ? FormatTraffic(down.DownloadBytesPerSecond, down.DownloadedBytes) : NoSample, nameof(DownloadTraffic));
-    }
-
-    static string FormatTraffic(double bytesPerSecond, long totalBytes)
-    {
-        var (rate, rateUnit) = IOPath.GetDisplayFileSize(bytesPerSecond);
-        var (total, totalUnit) = IOPath.GetDisplayFileSize(totalBytes);
-        return $"{rate:0.#} {rateUnit}/s · {total:0.#} {totalUnit}";
+            this.RaiseAndSetIfChanged(ref downloadTraffic, sample is { } down ? TrayAccelerationText.FormatTraffic(down.DownloadBytesPerSecond, down.DownloadedBytes) : NoSample, nameof(DownloadTraffic));
     }
 
     void SetSection(SecondarySection value)
@@ -247,17 +240,6 @@ sealed class TrayPanelViewModel : ReactiveObject, IDisposable
     internal static bool IsOn(TrayToggleState state) => state is TrayToggleState.On or TrayToggleState.Stopping;
 
     internal static bool CanToggle(TrayToggleState state) => state is TrayToggleState.On or TrayToggleState.Off;
-
-    internal static string StatusText(TrayToggleState state) => state switch
-    {
-        TrayToggleState.Loading => Strings.Tray_AcceleratorLoading,
-        TrayToggleState.Preparing => Strings.Tray_AcceleratorPreparing,
-        TrayToggleState.Off => Strings.Off,
-        TrayToggleState.Starting => Strings.Tray_AcceleratorStarting,
-        TrayToggleState.On => Strings.On,
-        TrayToggleState.Stopping => Strings.Tray_AcceleratorStopping,
-        _ => Strings.Tray_AcceleratorUnavailable,
-    };
 
     internal static string AccountsStatusText(TrayAccountsStatus status) => status switch
     {

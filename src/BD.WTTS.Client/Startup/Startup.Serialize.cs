@@ -1,3 +1,4 @@
+#if !WTTS_NATIVE_AOT
 using NJsonConvert = Newtonsoft.Json.JsonConvert;
 using NJsonConverter = Newtonsoft.Json.JsonConverter;
 using NJsonReader = Newtonsoft.Json.JsonReader;
@@ -85,3 +86,4 @@ partial class Startup
         }
     }
 }
+#endif

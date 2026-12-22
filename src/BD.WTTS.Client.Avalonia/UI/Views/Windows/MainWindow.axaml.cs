@@ -9,6 +9,17 @@ public sealed partial class MainWindow : ReactiveAppWindow<MainWindowViewModel>
     {
         InitializeComponent();
         ClosingBehavior = WindowClosingBehavior.OwnerWindowOnly;
+#if WINDOWS
+        PropertyChanged += OnWindowActivityChanged;
+        SteamConnectService.LargeInventoryReplaced += OnLargeInventoryReplaced;
+        Closed += (_, _) =>
+        {
+            inventoryChecksClosed = true;
+            PropertyChanged -= OnWindowActivityChanged;
+            SteamConnectService.LargeInventoryReplaced -= OnLargeInventoryReplaced;
+            pendingInventoryRelease?.Dispose();
+        };
+#endif
         if (!AppSplashScreen.IsInitialized)
             SplashScreen = new AppSplashScreen();
         else
@@ -19,6 +30,81 @@ public sealed partial class MainWindow : ReactiveAppWindow<MainWindowViewModel>
             Design.SetDataContext(this, IViewModelManager.Instance.MainWindow!);
 #endif
     }
+
+#if WINDOWS
+    IDisposable? pendingInventoryRelease;
+    bool inventoryChecksClosed;
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct LastInputInfo
+    {
+        public uint Size;
+        public uint Tick;
+    }
+
+    [LibraryImport("user32.dll")]
+    private static partial int GetLastInputInfo(ref LastInputInfo info);
+
+    static uint? LastInputTick()
+    {
+        var input = new LastInputInfo { Size = 2 * sizeof(uint) };
+        return GetLastInputInfo(ref input) != 0 ? input.Tick : null;
+    }
+
+    void OnLargeInventoryReplaced()
+    {
+        // The reader finishes on a worker. Sample only the session's last input
+        // timestamp at the two ends of a single quiet interval after a large reload.
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (inventoryChecksClosed)
+                return;
+            var visible = IsVisible && WindowState != WindowState.Minimized;
+            if (!visible || !IsActive)
+            {
+                // A previous check may have run before a background reload finished.
+                if (pendingInventoryRelease == null)
+                    ScheduleInventoryRelease(visible);
+                return;
+            }
+            if (LastInputTick() is not { } tick)
+                return;
+            pendingInventoryRelease?.Dispose();
+            ScheduleInventoryRelease(visible: true, inputTick: tick);
+        }, Avalonia.Threading.DispatcherPriority.SystemIdle);
+    }
+
+    void OnWindowActivityChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
+    {
+        if (args.Property != IsVisibleProperty && args.Property != WindowStateProperty && args.Property != IsActiveProperty)
+            return;
+
+        pendingInventoryRelease?.Dispose();
+        pendingInventoryRelease = null;
+        var visible = IsVisible && WindowState != WindowState.Minimized;
+        if (visible && IsActive)
+            return;
+
+        ScheduleInventoryRelease(visible);
+    }
+
+    void ScheduleInventoryRelease(bool visible, uint? inputTick = null)
+    {
+        // A game can take focus while the library stays on another monitor.
+        // Focus changes replace the timer. Any new input cancels foreground work.
+        var foreground = inputTick.HasValue;
+        pendingInventoryRelease = Avalonia.Threading.DispatcherTimer.RunOnce(() =>
+        {
+            pendingInventoryRelease = null;
+            if (foreground != (IsActive && IsVisible && WindowState != WindowState.Minimized) ||
+                (foreground && LastInputTick() != inputTick) ||
+                App.Instance.ApplicationLifetime is not Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop ||
+                desktop.Windows.Any(window => window != this && window.IsVisible && window.WindowState != WindowState.Minimized))
+                return;
+            SteamConnectService.ReleaseIdleInventoryMemory(visible, foreground);
+        }, SteamConnectService.InventoryCheckDelay(visible, foreground), Avalonia.Threading.DispatcherPriority.SystemIdle);
+    }
+#endif
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
@@ -79,10 +165,15 @@ public sealed partial class MainWindow : ReactiveAppWindow<MainWindowViewModel>
         if (lastOpenedTime == default ||
             (DateTime.Now - lastOpenedTime) > TimeSpan.FromMinutes(30))
         {
+            // The splash screen already requests both feeds. A hidden launch may have run long before this open.
+            var refreshFeeds = lastOpenedTime != default || Startup.Instance.IsMinimize;
             lastOpenedTime = DateTime.Now;
             await IViewModelManager.Instance.Get<HomePageViewModel>().GetServerContent();
-            await AdvertiseService.Current.RefrshAdvertiseAsync();
-            await NoticeService.Current.GetNewsAsync();
+            if (refreshFeeds)
+            {
+                await AdvertiseService.Current.RefrshAdvertiseAsync();
+                await NoticeService.Current.GetNewsAsync();
+            }
         }
         try // 在主窗口显示时调用此函数检查是否需要显示新版本通知窗口
         {

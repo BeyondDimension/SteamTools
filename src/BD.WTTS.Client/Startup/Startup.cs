@@ -2,6 +2,7 @@
 using System.CommandLine;
 #endif
 #if WINDOWS
+using BD.WTTS.Helpers;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
 #endif
@@ -29,6 +30,10 @@ public abstract partial class Startup
 
 #if (WINDOWS || MACCATALYST || MACOS || LINUX) && !(IOS || ANDROID)
     string[]? args;
+    string? pendingProtocolUrl;
+#if WINDOWS
+    bool launchedBySkipUac;
+#endif
 
     public Startup(string[]? args = null)
     {
@@ -44,20 +49,15 @@ public abstract partial class Startup
     /// <param name="args"></param>
     /// <returns></returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static string[]? HandleProtocolActivation(ProtocolActivatedEventArgs args)
+    static string? GetProtocolActivationUriString(IProtocolActivatedEventArgs args)
     {
         var uri = args.Uri;
-        if (uri != null)
-        {
-            var urlString = uri.ToString();
-            var argsByCustomUrlScheme = GetArgsByCustomUrlScheme(urlString);
-            if (argsByCustomUrlScheme != null)
-            {
-                return argsByCustomUrlScheme;
-            }
+        if (uri == null)
+            return null;
 
-        }
-        return null;
+        return !string.IsNullOrEmpty(uri.OriginalString)
+            ? uri.OriginalString
+            : uri.AbsoluteUri;
     }
 #endif
 
@@ -74,23 +74,35 @@ public abstract partial class Startup
 #if WINDOWS
         if (DesktopBridge.IsRunningAsUwp)
         {
-            var activatedArgs = AppInstance.GetActivatedEventArgs();
-            if (activatedArgs != null)
+            try
             {
-                switch (activatedArgs.Kind)
+                var activatedArgs = AppInstance.GetActivatedEventArgs();
+                if (activatedArgs != null)
                 {
-                    case ActivationKind.Protocol:
-                        if (activatedArgs is ProtocolActivatedEventArgs protocolActivatedEventArgs)
-                        {
-                            var handledArgs = HandleProtocolActivation(protocolActivatedEventArgs);
-                            if (handledArgs != null)
-                                this.args = handledArgs;
-                        }
-                        break;
-                    case ActivationKind.StartupTask:
-                        this.args = IPlatformService.SystemBootRunArguments.Split(' ');
-                        break;
+                    switch (activatedArgs.Kind)
+                    {
+                        case ActivationKind.Protocol:
+                            if (activatedArgs is IProtocolActivatedEventArgs protocolActivatedEventArgs)
+                            {
+                                var urlString = GetProtocolActivationUriString(protocolActivatedEventArgs);
+                                if (!string.IsNullOrWhiteSpace(urlString))
+                                {
+                                    var handledArgs = GetArgsByCustomUrlScheme(urlString);
+                                    if (handledArgs != null)
+                                        this.args = handledArgs;
+                                    else if (IsMainProcessProtocolUrl(urlString))
+                                        pendingProtocolUrl = urlString;
+                                }
+                            }
+                            break;
+                        case ActivationKind.StartupTask:
+                            this.args = IPlatformService.SystemBootRunArguments.Split(' ');
+                            break;
+                    }
                 }
+            }
+            catch
+            {
             }
         }
 #endif
@@ -111,23 +123,15 @@ public abstract partial class Startup
         {
             #region CUSTOM_URL_SCHEME
 
-            bool analysisCustomUrlSchemeArgs = true;
-
-#if WINDOWS
-            if (DesktopBridge.IsRunningAsUwp)
+            var argsByCustomUrlScheme = GetArgsByCustomUrlScheme(args[0]);
+            if (argsByCustomUrlScheme != null)
             {
-                // 已由 HandleProtocolActivation 处理
-                analysisCustomUrlSchemeArgs = false;
+                args = argsByCustomUrlScheme;
             }
-#endif
-
-            if (analysisCustomUrlSchemeArgs)
+            else if (IsMainProcessProtocolUrl(args[0]))
             {
-                var argsByCustomUrlScheme = GetArgsByCustomUrlScheme(args[0]);
-                if (argsByCustomUrlScheme != null)
-                {
-                    args = argsByCustomUrlScheme;
-                }
+                pendingProtocolUrl = args[0];
+                args = Span<string>.Empty;
             }
 
             #endregion
@@ -169,8 +173,16 @@ public abstract partial class Startup
     const string customUrlSchemeArgs = $"{Constants.CUSTOM_URL_SCHEME}args";
     const string customUrlSchemeArgs2 = $"{Constants.CUSTOM_URL_SCHEME}args/";
 
-    static string[]? GetArgsByCustomUrlScheme(string urlString)
+    public static bool IsMainProcessProtocolUrl(string? urlString) =>
+        !string.IsNullOrWhiteSpace(urlString) &&
+        urlString.Trim().StartsWith(Constants.UrlSchemes.Login, StringComparison.OrdinalIgnoreCase);
+
+    public static string[]? GetArgsByCustomUrlScheme(string? urlString)
     {
+        if (string.IsNullOrWhiteSpace(urlString))
+            return null;
+
+        urlString = urlString.Trim();
         if (urlString.StartsWith(customUrlSchemeArgs2, StringComparison.OrdinalIgnoreCase))
         {
             return GetArgsByCustomUrlSchemeCore(urlString[customUrlSchemeArgs2.Length..]);
@@ -179,13 +191,91 @@ public abstract partial class Startup
         {
             return GetArgsByCustomUrlSchemeCore(urlString[customUrlSchemeArgs.Length..]);
         }
+        else if (TryDecodeSchemePayload(urlString, Constants.UrlSchemes.SwitchAccount, out var account))
+        {
+            return [clt_, "steam", "-account", account];
+        }
+        else if (TryDecodeSchemePayload(urlString, Constants.UrlSchemes.FakeApp, out var fakeAppId))
+        {
+            return [clt_, "app", "-id", fakeAppId];
+        }
+        else if (TryDecodeSchemePayload(urlString, Constants.UrlSchemes.SteamAchievement, out var achievementAppId))
+        {
+            return [clt_, "app", "-id", achievementAppId, "-achievement"];
+        }
+        else if (TryDecodeSchemePayload(urlString, Constants.UrlSchemes.SteamCloudManager, out var cloudAppId))
+        {
+            return [clt_, "app", "-id", cloudAppId, "-cloudmanager"];
+        }
         return null;
+    }
+
+    static bool TryDecodeSchemePayload(string urlString, string prefix, out string payload)
+    {
+        payload = string.Empty;
+        if (!urlString.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var raw = urlString[prefix.Length..].TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(raw))
+            return false;
+
+        payload = HttpUtility.UrlDecode(raw).Trim();
+        return !string.IsNullOrWhiteSpace(payload);
     }
 
     static string[] GetArgsByCustomUrlSchemeCore(string value)
     {
-        var args = HttpUtility.UrlDecode(value).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return args;
+        var decoded = HttpUtility.UrlDecode(value.TrimEnd('/'));
+        return SplitCommandLineArguments(decoded);
+    }
+
+    static string[] SplitCommandLineArguments(string commandLine)
+    {
+        if (string.IsNullOrWhiteSpace(commandLine))
+            return Array.Empty<string>();
+
+        var result = new List<string>();
+        var current = new StringBuilder();
+        var inQuotes = false;
+        var hasToken = false;
+
+        for (var i = 0; i < commandLine.Length; i++)
+        {
+            var c = commandLine[i];
+            if (c == '\\' && i + 1 < commandLine.Length && commandLine[i + 1] == '"')
+            {
+                current.Append('"');
+                hasToken = true;
+                i++;
+                continue;
+            }
+            if (c == '"')
+            {
+                inQuotes = !inQuotes;
+                hasToken = true;
+                continue;
+            }
+            if (char.IsWhiteSpace(c) && !inQuotes)
+            {
+                if (hasToken || current.Length > 0)
+                {
+                    result.Add(current.ToString());
+                    current.Clear();
+                    hasToken = false;
+                }
+                continue;
+            }
+            current.Append(c);
+            hasToken = true;
+        }
+
+        if (hasToken || current.Length > 0)
+        {
+            result.Add(current.ToString());
+        }
+
+        return result.ToArray();
     }
 
     #endregion
@@ -213,8 +303,13 @@ public abstract partial class Startup
 
 #if WINDOWS
         var isRunningAsUwp = DesktopBridgeHelper.Init();
+        var rawArgsForElevation = this.args ?? GetProcessCommandLineArgsWithoutExecutable();
+        var cleanedRawArgs = WindowsTaskScheduler.StripSkipUacInternalArgs(rawArgsForElevation, out launchedBySkipUac);
+        if (this.args != null || launchedBySkipUac || cleanedRawArgs.Length != rawArgsForElevation.Length)
+            this.args = cleanedRawArgs;
 #endif
 
+        var skipTeardown = false;
         try
         {
 #if STARTUP_WATCH_TRACE || DEBUG
@@ -223,7 +318,18 @@ public abstract partial class Startup
 
             var args = GetCommandLineArgs();
             if (args == null)
+            {
+                skipTeardown = true;
                 return 0;
+            }
+
+#if WINDOWS
+            if (await TryHandleWindowsSelfElevationAsync(args, cleanedRawArgs, isRunningAsUwp, launchedBySkipUac))
+            {
+                skipTeardown = true;
+                return 0;
+            }
+#endif
 
             if (args.FirstOrDefault() == IPlatformService.IPCRoot.CommandName)
             {
@@ -258,6 +364,16 @@ public abstract partial class Startup
                 => CurrentDomain_AssemblyLoad(args.LoadedAssembly);
             static void CurrentDomain_AssemblyLoad(Assembly loadedAssembly)
             {
+#if WTTS_NATIVE_AOT
+                var asmName = loadedAssembly.GetName().Name;
+                if (string.IsNullOrEmpty(asmName) ||
+                    asmName.StartsWith("System.", StringComparison.Ordinal) ||
+                    asmName.StartsWith("Microsoft.", StringComparison.Ordinal) ||
+                    asmName is "mscorlib" or "netstandard" or "WindowsBase")
+                {
+                    return;
+                }
+#endif
 #if DEBUG
                 if (DebugConsole.WriteAssemblyLoad)
                 {
@@ -356,11 +472,15 @@ public abstract partial class Startup
             #region RuntimeConfiguration 运行时配置
 
             // 注册 MemoryPack 某些自定义类型的格式化，如 Cookie, IPAddress, RSAParameters
+#if WTTS_NATIVE_AOT
+            MemoryPackFormatterProvider.Register<MemoryPackFormatters>();
+#else
             HashSet<Type> types = new();
             MemoryPackFormatters.OnRegister = type => types.Add(type);
             MemoryPackFormatterProvider.Register<MemoryPackFormatters>();
             MemoryPackFormatters.OnRegister = null;
             InitNJsonSerializer(types);
+#endif
 
             // 添加 .NET Framework 中可用的代码页提供对编码提供程序
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -474,11 +594,19 @@ Failed to initialize FileSystem, access denied.
             if (IsDesignMode)
                 return 0;
 
-            // https://docs.microsoft.com/zh-cn/archive/msdn-magazine/2019/march/net-parse-the-command-line-with-system-commandline
-            var rootCommand = new RootCommand(Strings.L10nCore_CommandLineTools);
-            ConfigureCommands(rootCommand);
+            int exitCode;
+            if (TryDispatchFastPathCommand(args))
+            {
+                exitCode = 0;
+            }
+            else
+            {
+                // https://docs.microsoft.com/zh-cn/archive/msdn-magazine/2019/march/net-parse-the-command-line-with-system-commandline
+                var rootCommand = new RootCommand(Strings.L10nCore_CommandLineTools);
+                ConfigureCommands(rootCommand, args);
 
-            var exitCode = rootCommand.Parse(args).InvokeAsync().GetAwaiter().GetResult();
+                exitCode = rootCommand.Parse(args).InvokeAsync().GetAwaiter().GetResult();
+            }
 
             if (TryGetPlugins(out var plugins))
             {
@@ -486,7 +614,7 @@ Failed to initialize FileSystem, access denied.
                 {
                     try
                     {
-                        await plugin.OnExit();
+                        await plugin.OnExit().ConfigureAwait(false);
                     }
                     catch (Exception ex)
                     {
@@ -505,69 +633,169 @@ Failed to initialize FileSystem, access denied.
         }
         finally
         {
-            if (!IsDesignMode)
+            try
             {
-                try
+                if (!IsDesignMode && !skipTeardown)
                 {
-                    await DisposeAppAsync();
-                }
-                catch (Exception ex)
-                {
-                    GlobalExceptionHandler.Handler(ex, nameof(DisposeAppAsync));
-                }
+                    try
+                    {
+                        await DisposeAppAsync().ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        GlobalExceptionHandler.Handler(ex, nameof(DisposeAppAsync));
+                    }
 
-                try
-                {
+                    try
+                    {
 #if MACOS
-                    Ioc.Dispose();
+                        Ioc.Dispose();
 #else
-                    await Ioc.DisposeAsync();
+                        await Ioc.DisposeAsync().ConfigureAwait(false);
 #endif
-                }
-                catch (Exception ex)
-                {
-                    const string _name = $"{nameof(Ioc)}.{nameof(Ioc.DisposeAsync)}";
-                    GlobalExceptionHandler.Handler(ex, _name);
-                }
+                    }
+                    catch (Exception ex)
+                    {
+                        const string _name = $"{nameof(Ioc)}.{nameof(Ioc.DisposeAsync)}";
+                        GlobalExceptionHandler.Handler(ex, _name);
+                    }
 
-                try
-                {
-                    NLogManager.Shutdown();
-                }
-                catch
-                {
+                    try
+                    {
+                        NLogManager.Shutdown();
+                    }
+                    catch
+                    {
 
-                }
+                    }
 
 #if WINDOWS || LINUX || APP_REVERSE_PROXY
-                try
-                {
-                    VisualStudioAppCenterSDK.UtilsImpl.Instance.OnExit(null, EventArgs.Empty);
-                }
-                catch
-                {
+                    try
+                    {
+                        VisualStudioAppCenterSDK.UtilsImpl.Instance.OnExit(null, EventArgs.Empty);
+                    }
+                    catch
+                    {
 
-                }
+                    }
 #endif
 
-                switch (ModuleName)
-                {
-                    case IPlatformService.IPCRoot.moduleName:
+                    switch (ModuleName)
+                    {
+                        case IPlatformService.IPCRoot.moduleName:
 #if WINDOWS
-                        try
-                        {
-                            // 退出时执行覆盖更新
-                            IAppUpdateService.OverwriteUpgrade();
-                        }
-                        catch
-                        {
-                            // 此处写不了日志
-                        }
+                            try
+                            {
+                                // 退出时执行覆盖更新
+                                IAppUpdateService.OverwriteUpgrade();
+                            }
+                            catch
+                            {
+                                // 此处写不了日志
+                            }
 #endif
-                        break;
+                            break;
+                    }
                 }
+            }
+            finally
+            {
+                // 延迟到应用与容器释放完成后再释放单实例互斥量，避免退出清理未完成时新实例并发抢占资源。
+                singleInstancePipeline?.Dispose();
             }
         }
     }
+
+#if WINDOWS
+    static string[] GetProcessCommandLineArgsWithoutExecutable()
+    {
+        var cmdArgs = Environment.GetCommandLineArgs();
+        return cmdArgs.Length > 1 ? cmdArgs[1..] : Array.Empty<string>();
+    }
+
+    internal static bool RequiresWindowsSelfElevation(
+        bool isMainProcess,
+        bool isConsoleLineToolProcess,
+        string[] parsedArgs,
+        string? pendingProtocolUrl,
+        out string? existingInstanceMessage)
+    {
+        if (isMainProcess)
+        {
+            existingInstanceMessage = !string.IsNullOrWhiteSpace(pendingProtocolUrl)
+                ? pendingProtocolUrl
+                : key_show;
+            return true;
+        }
+
+        if (isConsoleLineToolProcess && parsedArgs.Length > 0)
+        {
+            var command = parsedArgs[0];
+            if (string.Equals(command, "c", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(command, "devtools", StringComparison.OrdinalIgnoreCase))
+            {
+                existingInstanceMessage = key_show;
+                return true;
+            }
+
+            if (string.Equals(command, key_proxy, StringComparison.OrdinalIgnoreCase))
+            {
+                var on = false;
+                var off = false;
+                for (var i = 1; i < parsedArgs.Length; i++)
+                {
+                    if (string.Equals(parsedArgs[i], "-on", StringComparison.OrdinalIgnoreCase))
+                        on = true;
+                    else if (string.Equals(parsedArgs[i], "-off", StringComparison.OrdinalIgnoreCase))
+                        off = true;
+                }
+
+                var status = on ? OnOffToggle.On : (off ? OnOffToggle.Off : OnOffToggle.Toggle);
+                existingInstanceMessage = $"{key_proxy} {status}";
+                return true;
+            }
+        }
+
+        existingInstanceMessage = null;
+        return false;
+    }
+
+    async ValueTask<bool> TryHandleWindowsSelfElevationAsync(
+        string[] parsedArgs,
+        string[] cleanedRawArgs,
+        bool isRunningAsUwp,
+        bool launchedBySkipUac)
+    {
+        if (IsDesignMode || isRunningAsUwp || !Environment.UserInteractive || WindowsPlatformServiceImpl.IsPrivilegedProcess)
+            return false;
+
+        if (!RequiresWindowsSelfElevation(IsMainProcess, IsConsoleLineToolProcess, parsedArgs, pendingProtocolUrl, out var existingInstanceMessage))
+            return false;
+
+        // 若已有同路径高权限实例在运行，直接通过单实例管道唤醒或转发命令，无需触发提权。
+        if (!string.IsNullOrEmpty(existingInstanceMessage) &&
+            SingleInstancePipeline.TryForwardToRunningInstance(existingInstanceMessage))
+        {
+            return true;
+        }
+
+        // 优先尝试通过预注册的 SkipUAC 计划任务静默提权（防循环守卫避免无限重启）。
+        if (!launchedBySkipUac &&
+            ScheduledTaskServiceImpl.TryRunSkipUac(Constants.HARDCODED_APP_NAME, cleanedRawArgs))
+        {
+            return true;
+        }
+
+        // 附加调试器时保持当前进程以便直接调试，不强制弹窗重启。
+        if (Debugger.IsAttached)
+            return false;
+
+        var arguments = cleanedRawArgs.Length == 0
+            ? string.Empty
+            : string.Join(' ', cleanedRawArgs.Select(WindowsTaskScheduler.QuoteCommandLineArgument));
+        _ = await RunSelfAsAdministrator(arguments);
+        return true;
+    }
+#endif
 #endif
 }

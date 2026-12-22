@@ -10,6 +10,10 @@ public static class LogSyntaxHighlighting
     static readonly Lazy<IHighlightingDefinition> dark = new(() => Load(lightTheme: false));
     static readonly Lazy<IHighlightingDefinition> light = new(() => Load(lightTheme: true));
 
+    // Keep links readable with any accent color.
+    static readonly IBrush darkLinkBrush = new ImmutableSolidColorBrush(Color.FromUInt32(0xFF75BEFF));
+    static readonly IBrush lightLinkBrush = new ImmutableSolidColorBrush(Color.FromUInt32(0xFF00518F));
+
     static IHighlightingDefinition Load(bool lightTheme)
     {
         using var stream = AssetLoader.Open(new Uri("avares://BD.WTTS.Client.Avalonia/UI/Assets/Log.xshd"));
@@ -40,14 +44,27 @@ public static class LogSyntaxHighlighting
     public static void Apply(TextEditor editor)
     {
         editor.ActualThemeVariantChanged += static (sender, _) => UpdatePalette((TextEditor)sender!);
+        editor.AttachedToVisualTree += static (sender, _) => UpdatePalette((TextEditor)sender!);
+        editor.ResourcesChanged += static (sender, _) => UpdatePalette((TextEditor)sender!);
         UpdatePalette(editor);
     }
 
     static void UpdatePalette(TextEditor editor)
     {
         var variant = editor.ActualThemeVariant;
-        // Let high contrast use the system text brush for every token.
-        editor.SyntaxHighlighting = variant == Styling.CustomTheme.HighContrastTheme ? null
+        var highContrast = variant == Styling.CustomTheme.HighContrastTheme;
+        // Use the system text brush for syntax tokens in high contrast.
+        editor.SyntaxHighlighting = highContrast ? null
             : variant == ThemeVariant.Dark ? dark.Value : light.Value;
+
+        var textView = editor.TextArea.TextView;
+        textView.LinkTextForegroundBrush = highContrast
+            ? editor.FindResource(variant, "HyperlinkButtonForeground") as IBrush
+                ?? editor.FindResource(variant, "TextFillColorPrimaryBrush") as IBrush
+                ?? editor.Foreground
+                ?? Brushes.Yellow
+            : variant == ThemeVariant.Dark ? darkLinkBrush : lightLinkBrush;
+        textView.LinkTextBackgroundBrush = Brushes.Transparent;
+        textView.LinkTextUnderline = true;
     }
 }

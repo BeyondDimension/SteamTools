@@ -9,6 +9,7 @@
 
 	<ItemGroup>
 	  <AvaloniaResource Include="UI\Assets\defaultappimage.png" />
+	  <InternalsVisibleTo Include="BD.WTTS.UnitTest" />
 	</ItemGroup>
 
 	<ItemGroup>

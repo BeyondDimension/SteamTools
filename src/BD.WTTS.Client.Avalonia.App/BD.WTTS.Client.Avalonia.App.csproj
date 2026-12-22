@@ -13,7 +13,12 @@
 		<PublishAot>true</PublishAot>
 		<SelfContained>true</SelfContained>
 		<OptimizationPreference Condition="'$(OptimizationPreference)' == ''">Size</OptimizationPreference>
+		<IlcFoldIdenticalMethodBodies Condition="'$(IlcFoldIdenticalMethodBodies)' == '' AND '$(RuntimeIdentifier)' == 'win-x64' AND '$(OptimizationPreference)' == 'Size'">true</IlcFoldIdenticalMethodBodies>
 		<InvariantGlobalization>false</InvariantGlobalization>
+		<UseSystemResourceKeys>true</UseSystemResourceKeys>
+		<HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+		<MetricsSupport>false</MetricsSupport>
+		<XmlResolverIsNetworkingEnabledByDefault>false</XmlResolverIsNetworkingEnabledByDefault>
 	</PropertyGroup>
 
     <PropertyGroup Condition="'$(Configuration)' == 'Release' AND '$(WttsNativeAot)' != 'true' AND $(RuntimeIdentifier.StartsWith('win-'))">
@@ -64,6 +69,7 @@
 	<ItemGroup>
 		<!-- 👇 GC 配置 runtimeconfig.json -->
 		<RuntimeHostConfigurationOption Include="System.GC.HighMemoryPercent" Value="75" />
+		<RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" Condition="'$(WttsNativeAot)' == 'true' AND '$(RuntimeIdentifier)' == 'win-x64'" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -148,8 +154,13 @@
 		<ProjectReference Include="..\BD.WTTS.Client.Plugins.SteamIdleCard\BD.WTTS.Client.Plugins.SteamIdleCard.csproj" Aliases="SteamIdleCardPlugin" />
 		<ProjectReference Include="..\BD.WTTS.Client.Plugins.ArchiSteamFarmPlus\BD.WTTS.Client.Plugins.ArchiSteamFarmPlus.csproj" Aliases="ArchiSteamFarmPlusPlugin"
 						  Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'" />
-		<ProjectReference Include="..\BD.WTTS.Client.Plugins.GameTools\BD.WTTS.Client.Plugins.GameTools.csproj" Aliases="GameToolsPlugin"
-						  Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'" />
+	</ItemGroup>
+
+	<ItemGroup Condition="'$(WttsNativeAot)' == 'true' OR '$(Configuration)' == 'Debug'">
+		<ProjectReference Include="..\BD.WTTS.Client.Plugins.GameTools\BD.WTTS.Client.Plugins.GameTools.csproj" Aliases="GameToolsPlugin">
+			<ReferenceOutputAssembly Condition="'$(WttsNativeAot)' != 'true'">false</ReferenceOutputAssembly>
+			<Private Condition="'$(WttsNativeAot)' != 'true'">false</Private>
+		</ProjectReference>
 	</ItemGroup>
 
 	<ItemGroup Condition="'$(WttsNativeAot)' != 'true' AND '$(Configuration)' == 'Debug' AND $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">

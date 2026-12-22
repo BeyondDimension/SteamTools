@@ -1,90 +1,63 @@
-// https://github.com/dotnetcore/FastGithub/blob/2.1.4/FastGithub.FlowAnalyze/FlowAnalyzer.cs
-
 // ReSharper disable once CheckNamespace
 namespace BD.WTTS.Services.Implementation;
 
 sealed class FlowAnalyzer : IFlowAnalyzer
 {
-    const int INTERVAL_SECONDS = 5;
+    readonly FlowWindow reads = new();
+    readonly FlowWindow writes = new();
 
-    readonly FlowQueues readQueues = new(INTERVAL_SECONDS);
-    readonly FlowQueues writeQueues = new(INTERVAL_SECONDS);
-
-    /// <summary>
-    /// 收到数据
-    /// </summary>
-    /// <param name="flowType"></param>
-    /// <param name="length"></param>
     public void OnFlow(FlowType flowType, int length)
     {
-        if (flowType == FlowType.Read)
-            readQueues.OnFlow(length);
-        else
-            writeQueues.OnFlow(length);
+        if (length > 0)
+            (flowType == FlowType.Read ? reads : writes).Add(length);
     }
 
-    /// <summary>
-    /// 获取流量分析
-    /// </summary>
-    /// <returns></returns>
-    public FlowStatistics GetFlowStatistics() => new()
+    public FlowStatistics GetFlowStatistics()
     {
-        TotalRead = readQueues.TotalBytes,
-        TotalWrite = writeQueues.TotalBytes,
-        ReadRate = readQueues.GetRate(),
-        WriteRate = writeQueues.GetRate(),
-    };
+        var read = reads.Snapshot();
+        var write = writes.Snapshot();
+        return new()
+        {
+            TotalRead = read.Total,
+            TotalWrite = write.Total,
+            ReadRate = read.Rate,
+            WriteRate = write.Rate,
+        };
+    }
 
-    sealed class FlowQueues
+    // 5 秒滑动窗口。按 50 ms 汇总，内存和快照开销不随吞吐量增长。
+    sealed class FlowWindow
     {
-        int cleaning = 0;
-        long totalBytes = 0L;
+        const int seconds = 5;
+        const int bucketMilliseconds = 50;
+        readonly (long Tick, long Bytes)[] buckets = new (long, long)[seconds * 1000 / bucketMilliseconds];
+        readonly Lock sync = new();
+        long total;
 
-        record QueueItem(long Ticks, int Length);
-
-        readonly ConcurrentQueue<QueueItem> queues = new();
-
-        readonly int intervalSeconds;
-
-        public long TotalBytes => totalBytes;
-
-        public FlowQueues(int intervalSeconds)
+        public void Add(int length)
         {
-            this.intervalSeconds = intervalSeconds;
+            lock (sync)
+            {
+                var tick = Environment.TickCount64 / bucketMilliseconds;
+                ref var bucket = ref buckets[tick % buckets.Length];
+                if (bucket.Tick != tick)
+                    bucket = (tick, 0);
+                bucket.Bytes += length;
+                total += length;
+            }
         }
 
-        public void OnFlow(int length)
+        public (long Total, double Rate) Snapshot()
         {
-            Interlocked.Add(ref totalBytes, length);
-            CleanInvalidRecords();
-            queues.Enqueue(new QueueItem(Environment.TickCount64, length));
-        }
-
-        public double GetRate()
-        {
-            CleanInvalidRecords();
-            double intervalSecondsDouble = intervalSeconds;
-            return queues.Sum(item => item.Length) / intervalSecondsDouble;
-        }
-
-        /// <summary>
-        /// 清除无效记录
-        /// </summary>
-        /// <returns></returns>
-        bool CleanInvalidRecords()
-        {
-            if (Interlocked.CompareExchange(ref cleaning, 1, 0) != 0)
-                return false;
-
-            var ticks = Environment.TickCount64;
-            while (queues.TryPeek(out var item))
-                if (ticks - item.Ticks < intervalSeconds * 1000)
-                    break;
-                else
-                    queues.TryDequeue(out _);
-
-            Interlocked.Exchange(ref cleaning, 0);
-            return true;
+            lock (sync)
+            {
+                var cutoff = Environment.TickCount64 / bucketMilliseconds - buckets.Length;
+                long recent = 0;
+                foreach (var bucket in buckets)
+                    if (bucket.Tick > cutoff)
+                        recent += bucket.Bytes;
+                return (total, recent / (double)seconds);
+            }
         }
     }
 }

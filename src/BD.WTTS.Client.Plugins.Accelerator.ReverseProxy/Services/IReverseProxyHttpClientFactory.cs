@@ -9,7 +9,7 @@ namespace BD.WTTS.Services;
 public interface IReverseProxyHttpClientFactory
 {
     /// <summary>
-    /// 创建 HttpClient
+    /// 借用转发客户端。调用方须在响应体转发完毕后释放，以便回收已淘汰的连接池。
     /// </summary>
     /// <param name="domain"></param>
     /// <param name="domainConfig"></param>

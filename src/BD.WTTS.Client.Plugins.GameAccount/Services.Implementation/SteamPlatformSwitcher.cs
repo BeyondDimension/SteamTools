@@ -152,8 +152,7 @@ public sealed class SteamPlatformSwitcher : IPlatformSwitcher
 
         bool CanSwitchTrayAccount()
         {
-            if (target is null || target.SteamUser.SteamId64 == GetConfirmedAccountId(steam)
-                || string.IsNullOrWhiteSpace(target.AccountName))
+            if (target is null || string.IsNullOrWhiteSpace(target.AccountName))
                 return false;
 
             var cached = steam.SteamUsers.Lookup(target.SteamUser.SteamId64);
@@ -305,9 +304,9 @@ public sealed class SteamPlatformSwitcher : IPlatformSwitcher
 
                 platform.Accounts?.Remove(account);
                 var id = steamAccount.SteamUser.SteamId64;
-                if (steamService.GetRememberUserList()?.Any(user => user.SteamId64 == id) != true
+                if (steamService.TryGetRememberUserList(out var savedUsers) && !savedUsers.Any(user => user.SteamId64 == id)
                     && string.Equals(path, platform.ExePath, StringComparison.Ordinal))
-                    SteamConnectService.Current.SteamUsers.RemoveKey(id);
+                    SteamConnectService.Current.RemoveCachedSteamAccount(id);
                 return true;
             }
         }

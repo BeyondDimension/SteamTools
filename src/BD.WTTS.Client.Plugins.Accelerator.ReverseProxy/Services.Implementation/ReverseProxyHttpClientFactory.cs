@@ -5,65 +5,25 @@ using System.Net;
 
 namespace BD.WTTS.Services.Implementation;
 
-sealed class ReverseProxyHttpClientFactory : IReverseProxyHttpClientFactory
+sealed class ReverseProxyHttpClientFactory : IReverseProxyHttpClientFactory, IDisposable
 {
-    readonly IDomainResolver domainResolver;
-    readonly IWebProxy webProxy;
-
-    /// <summary>
-    /// 首次生命周期
-    /// </summary>
-    readonly TimeSpan firstLiftTime = TimeSpan.FromSeconds(10d);
-
-    /// <summary>
-    /// 非首次生命周期
-    /// </summary>
-    readonly TimeSpan nextLifeTime = TimeSpan.FromSeconds(100d);
-
-    /// <summary>
-    /// <see cref="LifetimeHttpHandler"/> 清理器
-    /// </summary>
-    readonly LifetimeHttpHandlerCleaner httpHandlerCleaner = new();
-
-    /// <summary>
-    /// Lazy(LifetimeHttpHandler) 缓存
-    /// </summary>
-    readonly ConcurrentDictionary<LifeTimeKey, Lazy<LifetimeHttpHandler>> httpHandlerLazyCache = new();
+    readonly HttpHandlerPool pool;
 
     public ReverseProxyHttpClientFactory(IDomainResolver domainResolver, IReverseProxyConfig reverseProxyConfig)
     {
-        this.domainResolver = domainResolver;
-        if (reverseProxyConfig.Service.TwoLevelAgentEnable)
+        var settings = reverseProxyConfig.Service;
+        IWebProxy webProxy = HttpNoProxy.Instance;
+        if (settings.TwoLevelAgentEnable)
         {
-            this.webProxy = new WebProxy($"{reverseProxyConfig.Service.TwoLevelAgentProxyType}://{reverseProxyConfig.Service.TwoLevelAgentIp}:{reverseProxyConfig.Service.TwoLevelAgentPortId}", true, null, null);
-            if (!string.IsNullOrEmpty(reverseProxyConfig.Service.TwoLevelAgentUserName) || !string.IsNullOrEmpty(reverseProxyConfig.Service.TwoLevelAgentPassword))
-            {
-                webProxy.Credentials = new NetworkCredential(reverseProxyConfig.Service.TwoLevelAgentUserName, reverseProxyConfig.Service.TwoLevelAgentPassword);
-            }
+            webProxy = new WebProxy($"{settings.TwoLevelAgentProxyType}://{settings.TwoLevelAgentIp}:{settings.TwoLevelAgentPortId}", true);
+            if (!string.IsNullOrEmpty(settings.TwoLevelAgentUserName) || !string.IsNullOrEmpty(settings.TwoLevelAgentPassword))
+                webProxy.Credentials = new NetworkCredential(settings.TwoLevelAgentUserName, settings.TwoLevelAgentPassword);
         }
-        else
-            this.webProxy = HttpNoProxy.Instance;
+        pool = new HttpHandlerPool(config => new ReverseProxyHttpClientHandler(config, domainResolver, webProxy));
     }
 
     public ReverseProxyHttpClient CreateHttpClient(string domain, IDomainConfig domainConfig)
-    {
-        var lifeTimeKey = new LifeTimeKey(domain, domainConfig);
-        var lifetimeHttpHandler = httpHandlerLazyCache.GetOrAdd(lifeTimeKey,
-            static (key, factory) => new Lazy<LifetimeHttpHandler>(
-                () => factory.CreateLifetimeHttpHandler(key, factory.firstLiftTime), true), this).Value;
-        return new ReverseProxyHttpClient(lifetimeHttpHandler, disposeHandler: false);
-    }
+        => pool.Rent(domain, domainConfig);
 
-    LifetimeHttpHandler CreateLifetimeHttpHandler(LifeTimeKey lifeTimeKey, TimeSpan lifeTime)
-        => new(domainResolver, webProxy, lifeTimeKey, lifeTime, OnLifetimeHttpHandlerDeactivate);
-
-    void OnLifetimeHttpHandlerDeactivate(LifetimeHttpHandler lifetimeHttpHandler)
-    {
-        var lifeTimeKey = lifetimeHttpHandler.LifeTimeKey;
-        httpHandlerLazyCache[lifeTimeKey] = CreateNextLifetimeHttpHandlerLazy(lifeTimeKey);
-        httpHandlerCleaner.Add(lifetimeHttpHandler);
-
-        Lazy<LifetimeHttpHandler> CreateNextLifetimeHttpHandlerLazy(LifeTimeKey lifeTimeKey)
-            => new(() => CreateLifetimeHttpHandler(lifeTimeKey, nextLifeTime), true);
-    }
+    public void Dispose() => pool.Dispose();
 }

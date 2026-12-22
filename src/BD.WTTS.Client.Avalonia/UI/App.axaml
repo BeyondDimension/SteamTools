@@ -7,6 +7,7 @@
     xmlns:spp="https://steampp.net/ui"
     xmlns:sty="using:FluentAvalonia.Styling">
     <Application.Resources>
+        <FontFamily x:Key="ContentControlThemeFontFamily">avares://BD.WTTS.Client.Avalonia/UI/Assets/Fonts/HarmonyOS_Sans_SC_Regular.ttf#HarmonyOS Sans SC</FontFamily>
         <spp:IsNullConverter x:Key="IsNullConverter" />
         <spp:ResourceKeyValueConverter x:Key="ResourceKeyValueConverter" />
         <spp:ColorStringToBrushConverter x:Key="ColorStringToBrushConverter" />

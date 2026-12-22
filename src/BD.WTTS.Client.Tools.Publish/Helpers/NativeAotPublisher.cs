@@ -40,7 +40,7 @@ static class NativeAotPublisher
                 var files = ReadPayload(root, payload, rid);
                 var stem = $"Steam++_v{AssemblyInfo.InformationalVersion}_{rid.Replace('-', '_')}_aot";
                 if (archive)
-                    ICompressedPackageCommand.CreateSevenZipPack(Path.Combine(release, stem + ".7z"), files);
+                    ICompressedPackageCommand.CreateSevenZipPack(Path.Combine(release, stem + ".7z"), files, nativeX64: rid == "win-x64");
                 if (installer)
                 {
                     var setup = Path.Combine(release, stem + "_setup.exe");

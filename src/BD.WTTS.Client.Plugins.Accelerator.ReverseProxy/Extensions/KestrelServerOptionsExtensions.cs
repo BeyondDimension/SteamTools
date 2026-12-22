@@ -29,7 +29,8 @@ public static class KestrelServerOptionsExtensions
 
         options.Listen(IReverseProxyService.Constants.Instance.ProxyIp, httpProxyPort, listen =>
         {
-            listen.Protocols = HttpProtocols.Http1AndHttp2AndHttp3;
+            // CONNECT 建立的是 TCP 隧道，不能把本地代理端口作为源站的 QUIC 端口发布给客户端。
+            listen.Protocols = HttpProtocols.Http1AndHttp2;
             var proxyMiddleware = options.ApplicationServices.GetRequiredService<HttpProxyMiddleware>();
             var tunnelPassThroughMiddleware = options.ApplicationServices.GetRequiredService<TunnelPassThroughMiddleware>();
             var tunnelMiddleware = options.ApplicationServices.GetRequiredService<TunnelMiddleware>();
@@ -96,7 +97,11 @@ public static class KestrelServerOptionsExtensions
     public static void ListenHttpReverseProxy(this KestrelServerOptions options)
     {
         var httpPort = IReverseProxyConfig.HttpPort;
-        options.Listen(IReverseProxyService.Constants.Instance.ProxyIp, httpPort);
+        options.Listen(IReverseProxyService.Constants.Instance.ProxyIp, httpPort, listen =>
+        {
+            // 明确开启 h2c，避免无 TLS 的反代监听器退回到仅 HTTP/1.1 的默认值。
+            listen.Protocols = HttpProtocols.Http1AndHttp2;
+        });
 
         var logger = options.GetLogger();
         logger.LogInformation(
@@ -111,9 +116,6 @@ public static class KestrelServerOptionsExtensions
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void ListenHttpsReverseProxy(this KestrelServerOptions options)
     {
-        var certService = options.ApplicationServices.GetRequiredService<CertService>();
-        //var reverseProxyConfig = options.ApplicationServices.GetRequiredService<IReverseProxyConfig>();
-
         var domainResolver = options.ApplicationServices.GetRequiredService<IDomainResolver>();
         domainResolver.CheckIpv6SupportAsync();
 

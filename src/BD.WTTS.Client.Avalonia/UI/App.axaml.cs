@@ -105,12 +105,18 @@ public sealed partial class App : Application
         try
         {
             AvaloniaXamlLoader.Load(this);
+            UpdateThemeFontFamily(UISettings.FontName.Value);
 
 #if WINDOWS || LINUX || MACOS
             if (GeneralSettings.MinimizeOnStartup.Value)
                 Startup.Instance.IsMinimize = true;
 
+#if WINDOWS
+            // The bundled Steamworks library is only available to Windows x64 processes.
+            if (Startup.Instance.IsSteamRun && RuntimeInformation.ProcessArchitecture != Architecture.Arm64)
+#else
             if (Startup.Instance.IsSteamRun)
+#endif
             {
                 try
                 {
@@ -152,21 +158,41 @@ public sealed partial class App : Application
         base.RegisterServices();
     }
 
+    internal static bool ShouldHideMainWindowToTrayOnStartup(bool isMinimize, bool trayIconEnabled)
+        => isMinimize && trayIconEnabled;
+
+    internal static bool ShouldMinimizeMainWindowToTaskbarOnStartup(bool isMinimize, bool trayIconEnabled)
+        => isMinimize && !trayIconEnabled;
+
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             MainWindow = InitializeMainWindow?.Invoke(this) ?? new MainWindow();
 
-            desktop.MainWindow =
+            var trayIconEnabled = GeneralSettings.TrayIcon.Value;
+            var hideToTray =
 #if !UI_DEMO
-                Startup.Instance.IsMinimize && MainWindow is MainWindow
-                    ? null
-                    :
+                ShouldHideMainWindowToTrayOnStartup(Startup.Instance.IsMinimize, trayIconEnabled) && MainWindow is MainWindow;
+#else
+                false;
 #endif
-                    MainWindow;
+            var minimizeToTaskbar =
+#if !UI_DEMO
+                ShouldMinimizeMainWindowToTaskbarOnStartup(Startup.Instance.IsMinimize, trayIconEnabled) && MainWindow is MainWindow;
+#else
+                false;
+#endif
 
-            if (Startup.Instance.IsMinimize && MainWindow is AppWindow appWindow)
+            if (minimizeToTaskbar)
+            {
+                // 未启用托盘图标时禁止把主窗口设为 null 隐藏，改为最小化到任务栏，避免进程无入口可寻。
+                MainWindow.WindowState = WindowState.Minimized;
+            }
+
+            desktop.MainWindow = hideToTray ? null : MainWindow;
+
+            if ((hideToTray || minimizeToTaskbar) && MainWindow is AppWindow appWindow)
             {
                 Task2.InBackground(() => appWindow.SplashScreen?.RunTasks(CancellationToken.None));
             }
@@ -189,6 +215,8 @@ public sealed partial class App : Application
         if (Ioc.Get_Nullable<INotificationService>() is INotificationService.ILifeCycle notificationLifecycle)
             notificationLifecycle.OnStartup();
         #endif
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime)
+            Dispatcher.UIThread.Post(() => Startup.Instance.NotifyUIReady(this));
     }
 
     //#if WINDOWS
@@ -262,9 +290,14 @@ public sealed partial class App : Application
             !UISettings.UseSystemThemeAccent.Value);
 
         if (OperatingSystem.IsWindows())
+        {
             GeneralSettings.AutoRunOnStartup.Subscribe(IApplication.SetBootAutoStart);
+            if (!DesktopBridge.IsRunningAsUwp)
+                GeneralSettings.SkipUacPrompt.Subscribe(OnSkipUacPromptChanged);
+        }
 
         UISettings.WindowBackgroundMaterial.Subscribe(SetAllWindowransparencyMateria, false);
+        UISettings.FontName.Subscribe(fontName => MainThread2.BeginInvokeOnMainThread(() => UpdateThemeFontFamily(fontName)), false);
 
         //#if WINDOWS
         //        UISettings.EnableDesktopBackground.Subscribe(x =>
@@ -283,6 +316,47 @@ public sealed partial class App : Application
         //            }
         //        }, false);
         //#endif
+    }
+
+    int skipUacReverting;
+
+    async void OnSkipUacPromptChanged(bool isEnabled)
+    {
+        if (Volatile.Read(ref skipUacReverting) != 0)
+            return;
+
+        try
+        {
+            var ok = await IApplication.SetSkipUacAsync(isEnabled);
+            if (!ok && isEnabled)
+            {
+                Interlocked.Exchange(ref skipUacReverting, 1);
+                try
+                {
+                    MainThread2.BeginInvokeOnMainThread(() =>
+                    {
+                        try
+                        {
+                            GeneralSettings.SkipUacPrompt.Value = false;
+                        }
+                        finally
+                        {
+                            Interlocked.Exchange(ref skipUacReverting, 0);
+                        }
+                    });
+                }
+                catch
+                {
+                    Interlocked.Exchange(ref skipUacReverting, 0);
+                }
+
+                Toast.Show(ToastIcon.Error, Strings.Settings_General_SkipUacPrompt_Fail);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error(TAG, ex, "OnSkipUacPromptChanged fail, isEnabled: {0}.", isEnabled);
+        }
     }
 
     static FontFamily GetDefaultFontFamily()
@@ -305,6 +379,11 @@ public sealed partial class App : Application
     static readonly Lazy<FontFamily> _DefaultFontFamily = new(GetDefaultFontFamily);
 
     public static FontFamily DefaultFontFamily => _DefaultFontFamily.Value;
+
+    void UpdateThemeFontFamily(string? fontName)
+    {
+        Resources["ContentControlThemeFontFamily"] = Converters.NameToFontFamilyConverter.Resolve(fontName);
+    }
 
     public ICommand OpenBrowserCommand { get; }
 

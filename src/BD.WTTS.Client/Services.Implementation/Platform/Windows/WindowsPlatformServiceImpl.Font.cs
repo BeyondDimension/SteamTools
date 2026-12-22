@@ -12,7 +12,7 @@ partial class WindowsPlatformServiceImpl
     {
         // https://docs.microsoft.com/zh-cn/typography/font-list
         var culture = ResourceService.Culture;
-        InstalledFontCollection ifc = new();
+        using InstalledFontCollection ifc = new();
         var list = ifc.Families
             .Where(x => x.IsStyleAvailable(FontStyle.Regular))
             .Select(x => new KeyValuePair<string, string>(x.GetName(culture.LCID), x.GetName(1033)))

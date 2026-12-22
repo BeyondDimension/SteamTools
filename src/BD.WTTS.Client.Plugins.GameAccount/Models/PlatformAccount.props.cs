@@ -30,6 +30,8 @@ public sealed partial class PlatformAccount : ReactiveObject
 
     public bool IsExitBeforeInteract { get; set; }
 
+    public bool IsExitBeforeSave { get; set; }
+
     public bool IsRegDeleteOnClear { get; set; }
 
     public bool AllFilesRequired { get; set; }
@@ -52,7 +54,13 @@ public sealed partial class PlatformAccount : ReactiveObject
 
     public Dictionary<string, string>? LoginFiles { get; set; }
 
+    public List<string>? RequiredLoginFiles { get; set; }
+
     public List<string>? ClearPaths { get; set; }
+
+    public List<string>? AddNewFilesToClear { get; set; }
+
+    public CredentialSessionSettings? CredentialSession { get; set; }
 
     public List<string>? CachePaths { get; set; }
 
@@ -73,7 +81,12 @@ public sealed partial class PlatformAccount : ReactiveObject
     public string? ExeName => Path.GetFileName(IsSteamPlatform ? ExePath : DefaultExePath);
 
     [S_JsonIgnore, MP2Ignore, N_JsonIgnore]
-    public string? ExePath => IsSteamPlatform ? ISteamService.Instance.SteamProgramPath : PlatformSetting?.PlatformPath ?? DefaultExePath;
+    public string? ExePath => IsSteamPlatform
+        ? ISteamService.Instance.SteamProgramPath
+        : ExpandConfiguredPath(PlatformSetting?.PlatformPath ?? DefaultExePath);
+
+    static string? ExpandConfiguredPath(string? path)
+        => string.IsNullOrEmpty(path) ? null : IOPath.ExpandEnvironmentVariables(path);
 
     [S_JsonIgnore, MP2Ignore, N_JsonIgnore]
     public string? FolderPath => Path.GetDirectoryName(ExePath);

@@ -51,6 +51,8 @@ sealed class LazyCertificateManager : ICertificateManager
         return impl().DeleteRootCertificate();
     }
 
+    public StartProxyResultCode DeleteRootCertificateWithResult() => impl().DeleteRootCertificateWithResult();
+
     public string GetCertificateInfo()
     {
         return impl().GetCertificateInfo();

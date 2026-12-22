@@ -26,6 +26,16 @@ public sealed partial class GameListPageViewModel : TabItemViewModel
     public partial string? SearchText { get; set; }
 
     [Reactive]
+    public partial int LayoutIndex { get; set; }
+
+    [Reactive]
+    public partial int SortIndex { get; set; }
+
+    public IReadOnlyList<string> SortOptions { get; }
+
+    public GridLayoutType LayoutType => LayoutIndexToType(LayoutIndex);
+
+    [Reactive]
     public partial ObservableCollection<EnumModel<SteamAppType>>? AppTypeFiltres { get; set; }
 
     [Reactive]
@@ -34,6 +44,8 @@ public sealed partial class GameListPageViewModel : TabItemViewModel
     public ICommand RefreshAppCommand { get; }
 
     public ICommand ShowHideAppCommand { get; }
+
+    public ICommand ShowAppDetailCommand { get; }
 
     public ICommand AddHideAppListCommand { get; }
 

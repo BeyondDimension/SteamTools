@@ -11,8 +11,42 @@ partial class Startup // 自定义控制台命令参数
 {
 #if (WINDOWS || MACCATALYST || MACOS || LINUX) && !(IOS || ANDROID)
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    void ConfigureCommands(RootCommand rootCommand)
+    bool TryDispatchFastPathCommand(string[] args)
     {
+        if (args is [command_main])
+        {
+            var url = pendingProtocolUrl;
+            RunUIApplication(sendMessage: string.IsNullOrWhiteSpace(url) ? null : () => url);
+            return true;
+        }
+        if (args is ["c"] or ["c", "-silence"] or ["c", "-steamrun"])
+        {
+            IsMinimize = args.Length == 2 && args[1] == "-silence";
+            IsSteamRun = args.Length == 2 && args[1] == "-steamrun";
+            IsMainProcess = true;
+            IsConsoleLineToolProcess = false;
+            RunUIApplication();
+            return true;
+        }
+        return false;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    void ConfigureCommands(RootCommand rootCommand, string[] args)
+    {
+        // Normal launches only need their own command. Keep the complete tree for help,
+        // completion, diagnostics and all other command lines.
+        if (args is [command_main])
+        {
+            rootCommand.Subcommands.Add(CreateMainCommand());
+            return;
+        }
+        if (args is ["c"] or ["c", "-silence"] or ["c", "-steamrun"])
+        {
+            rootCommand.Subcommands.Add(CreateCommonCommand());
+            return;
+        }
+
 #if DEBUG
         // -clt debug -args 730
         var debug_args = new Option<string>("-args")
@@ -40,14 +74,7 @@ partial class Startup // 自定义控制台命令参数
         rootCommand.Subcommands.Add(debug);
 #endif
 
-        var main = new Command(command_main)
-        {
-        };
-        main.SetAction(parseResult =>
-        {
-            RunUIApplication();
-        });
-        rootCommand.Subcommands.Add(main);
+        rootCommand.Subcommands.Add(CreateMainCommand());
 
         // -clt devtools
         // -clt devtools -disable_gpu
@@ -99,36 +126,7 @@ partial class Startup // 自定义控制台命令参数
         });
         rootCommand.Subcommands.Add(devtools);
 
-        // -clt c -silence
-        // -clt c -steamrun
-        var common_silence = new Option<bool>("-silence")
-        {
-            DefaultValueFactory = _ => false,
-            Description = Strings.L10nCore_CmdSilent,
-        };
-        var common_steamrun = new Option<bool>("-steamrun")
-        {
-            DefaultValueFactory = _ => false,
-            Description = Strings.L10nCore_CmdSteamRun,
-        };
-        var common = new Command("c", "common")
-        {
-            common_silence, common_steamrun,
-        };
-        common.SetAction(parseResult =>
-        {
-            var silence = parseResult.GetValue(common_silence);
-            var steamrun = parseResult.GetValue(common_steamrun);
-
-            IsMinimize = silence;
-            IsSteamRun = steamrun;
-
-            IsMainProcess = true;
-            IsConsoleLineToolProcess = false;
-
-            RunUIApplication();
-        });
-        rootCommand.Subcommands.Add(common);
+        rootCommand.Subcommands.Add(CreateCommonCommand());
 
         // -clt steam -account
         var steamuser_account = new Option<string>("-account")
@@ -148,9 +146,17 @@ partial class Startup // 自定义控制台命令参数
 #if WINDOWS
                 if (!WindowsPlatformServiceImpl.IsPrivilegedProcess)
                 {
-                    // 必须使用管理员权限进行操作
-                    await RunSelfAsAdministrator($"-clt steam -account {account}");
-                    return;
+                    if (!launchedBySkipUac && !DesktopBridge.IsRunningAsUwp &&
+                        ScheduledTaskServiceImpl.TryRunSkipUac(Constants.HARDCODED_APP_NAME, [clt_, "steam", "-account", account]))
+                        return;
+
+                    // 优先尝试管理员权限执行；Store (MSIX) 下若无法直接提权则回退当前进程直接切换
+                    var quotedAccount = account.Any(char.IsWhiteSpace) || account.Contains('"')
+                        ? $"\"{account.Replace("\"", "\\\"")}\""
+                        : account;
+                    var elevated = await RunSelfAsAdministrator($"-clt steam -account {quotedAccount}");
+                    if (elevated != null || !DesktopBridge.IsRunningAsUwp)
+                        return;
                 }
 #endif
 
@@ -158,23 +164,21 @@ partial class Startup // 自定义控制台命令参数
 
                 await WaitConfiguredServices;
 
-                var steamService = ISteamService.Instance;
-
-                var users = steamService.GetRememberUserList();
-
-                var currentuser = users.Where(s => s.AccountName == account).FirstOrDefault();
-
-                await steamService.TryKillSteamProcess();
-
-                if (currentuser != null)
+                FileStream switchLock;
+                try
                 {
-                    currentuser.MostRecent = true;
-                    currentuser.AutoLogin = true;
-                    steamService.UpdateLocalUserData(users);
-                    await steamService.SetSteamCurrentUserAsync(account);
+                    Directory.CreateDirectory(IOPath.CacheDirectory);
+                    var lockPath = Path.Combine(IOPath.CacheDirectory, "steam-account-switch.lock");
+                    switchLock = File.Open(lockPath, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
+                }
+                catch (IOException ex)
+                {
+                    Log.Error(nameof(Startup), ex, "Could not acquire the Steam account switch lock.");
+                    return;
                 }
 
-                steamService.StartSteamWithParameter();
+                using (switchLock)
+                    await SwitchSavedSteamAccountAsync(ISteamService.Instance, account);
             }
         });
         rootCommand.Subcommands.Add(steamuser);
@@ -312,8 +316,7 @@ partial class Startup // 自定义控制台命令参数
         //#endif
 
 #if LINUX
-        // -clt linux -i or -d AppDataDirectory
-        //Linux 可以自定义用户文件夹
+        // -clt linux -ceri/-cerd AppDataDirectory
         var linux_ceri = new Option<string>("-ceri")
         {
             Description = Strings.L10nCore_CmdInstallCert,
@@ -326,25 +329,17 @@ partial class Startup // 自定义控制台命令参数
         {
             linux_ceri, linux_cerd,
         };
-        //linux.AddOption(new Option<bool>("-bindProt", "执行允许绑定 443"));
-        linux.SetAction(async parseResult =>
+        linux.SetAction(parseResult =>
         {
-            var ceri = parseResult.GetValue(linux_ceri);
-            var cerd = parseResult.GetValue(linux_cerd);
+            var installDirectory = parseResult.GetValue(linux_ceri);
+            var removeDirectory = parseResult.GetValue(linux_cerd);
+            var install = !string.IsNullOrWhiteSpace(installDirectory);
+            var remove = !string.IsNullOrWhiteSpace(removeDirectory);
+            if (install == remove)
+                return 2;
 
-            if (string.IsNullOrWhiteSpace(ceri) || string.IsNullOrWhiteSpace(ceri))
-                return (int)CommandExitCode.HttpStatusBadRequest;
-            if (!string.IsNullOrWhiteSpace(ceri))
-            {
-                LinuxPlatformServiceImpl.TrustRootCertificateCore(Path.Combine(ceri, CertificateConstants.CerFileName));
-                return (int)CommandExitCode.HttpStatusCodeOk;
-            }
-            if (!string.IsNullOrWhiteSpace(cerd))
-            {
-                LinuxPlatformServiceImpl.RemoveCertificate(Path.Combine(cerd, CertificateConstants.CerFileName));
-                return (int)CommandExitCode.HttpStatusCodeOk;
-            }
-            return (int)CommandExitCode.HttpStatusBadRequest;
+            var certificateArgument = install ? installDirectory! : removeDirectory!;
+            return LinuxPlatformServiceImpl.ChangeSystemCertificate(certificateArgument, install) ? 0 : 1;
         });
         rootCommand.Subcommands.Add(linux);
 #endif
@@ -652,6 +647,61 @@ partial class Startup // 自定义控制台命令参数
         return command;
     }
 
+    static async Task SwitchSavedSteamAccountAsync(ISteamService steamService, string account)
+    {
+        if (!steamService.TryGetRememberUserList(out var users))
+            return;
+
+        var selected = users.FirstOrDefault(user => user.AccountName == account);
+        if (selected is null || !await steamService.TryKillSteamProcess())
+            return;
+
+        foreach (var user in users)
+        {
+            user.MostRecent = user == selected;
+            user.AutoLogin = user.MostRecent;
+        }
+
+        steamService.UpdateLocalUserData(users);
+        await steamService.SetSteamCurrentUserAsync(account);
+        steamService.StartSteamWithParameter();
+    }
+
+    Command CreateMainCommand()
+    {
+        var command = new Command(command_main);
+        command.SetAction(_ =>
+        {
+            var url = pendingProtocolUrl;
+            RunUIApplication(sendMessage: string.IsNullOrWhiteSpace(url) ? null : () => url);
+        });
+        return command;
+    }
+
+    Command CreateCommonCommand()
+    {
+        var silence = new Option<bool>("-silence")
+        {
+            DefaultValueFactory = _ => false,
+            Description = Strings.L10nCore_CmdSilent,
+        };
+        var steamrun = new Option<bool>("-steamrun")
+        {
+            DefaultValueFactory = _ => false,
+            Description = Strings.L10nCore_CmdSteamRun,
+        };
+        var command = new Command("c", "common") { silence, steamrun };
+        command.SetAction(result =>
+        {
+            IsMinimize = result.GetValue(silence);
+            IsSteamRun = result.GetValue(steamrun);
+            IsMainProcess = true;
+            IsConsoleLineToolProcess = false;
+            RunUIApplication();
+        });
+        return command;
+    }
+
     /// <summary>Dispatches plain Steam idling before application services are initialized.</summary>
     public static bool TryRunHeadlessIdle(string[] args, out int exitCode)
     {
@@ -661,6 +711,14 @@ partial class Startup // 自定义控制台命令参数
         if (args.Length < 2 || !string.Equals(args[0], clt_, StringComparison.OrdinalIgnoreCase) ||
             args[1] != "app")
             return false;
+
+        // The game library emits this exact form for each idle process.
+        if (args is [_, _, "-silence", "-id", var value] &&
+            int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var appId) && appId > 0)
+        {
+            exitCode = HeadlessSteamIdleWorker.Run(appId);
+            return true;
+        }
 
         try
         {
@@ -687,7 +745,8 @@ partial class Startup // 自定义控制台命令参数
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     async ValueTask<Process?> RunSelfAsAdministrator(string arguments)
     {
-        var processPath = Environment.ProcessPath;
+        var processPath = (DesktopBridge.IsRunningAsUwp ? DesktopBridgeHelper.TryGetAppExecutionAliasPath() : null)
+            ?? Environment.ProcessPath;
         processPath.ThrowIsNull();
         var process = await WindowsPlatformServiceImpl.StartAsAdministrator(processPath, arguments);
         return process;

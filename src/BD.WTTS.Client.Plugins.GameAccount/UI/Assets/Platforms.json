@@ -3,8 +3,8 @@
     "FullName": "Epic Games",
     "Icon": "EpicGames",
     "Platform": 128,
-    "IsExitBeforeInteract": false,
-    "DefaultExePath": "C:\\Program Files (x86)\\Epic Games\\Launcher\\Portal\\Binaries\\Win32\\EpicGamesLauncher.exe",
+    "IsExitBeforeInteract": true,
+    "DefaultExePath": "%ProgramFiles(x86)%\\Epic Games\\Launcher\\Portal\\Binaries\\Win32\\EpicGamesLauncher.exe",
     "ExeExtraArgs": null,
     "PlatformIds": [ "e", "epg", "epic", "epicgames" ],
     "ExesToEnd": [ "EpicGamesLauncher.exe" ],
@@ -28,6 +28,44 @@
     "AllFilesRequired": true
   },
   {
+    "FullName": "Epic Games (New)",
+    "Icon": "EpicGames",
+    "Platform": 128,
+    "IsExitBeforeInteract": true,
+    "IsExitBeforeSave": true,
+    "DefaultExePath": "%LocalAppData%\\Epic Games\\Launcher\\EpicGamesLauncher.exe",
+    "ExeExtraArgs": null,
+    "PlatformIds": [ "eg", "epgn", "newepic", "newepicgames" ],
+    "ExesToEnd": [ "EpicGamesLauncher.exe", "EpicWebHelper.exe" ],
+    "LoginFiles": {
+      "%LocalAppData%\\com.epicgames.eglv2\\auth": "auth"
+    },
+    "ClearPaths": [
+      "SAME_AS_LOGIN_FILES",
+      "%LocalAppData%\\com.epicgames.eglv2\\EBWebView"
+    ],
+    "CredentialSession": {
+      "Target": "LegacyGeneric:target=credentials.com.epicgames.eglv2.prod",
+      "SnapshotFile": "epic-new-launcher-session.dpapi",
+      "JsonFiles": [ "auth.json" ],
+      "RecoveryCopies": 3
+    },
+    "CachePaths": [
+      "%LocalAppData%\\com.epicgames.eglv2\\EBWebView",
+      "%LocalAppData%\\Epic Games\\Epic Online Services\\UI Helper\\Cache\\Cache",
+      "%LocalAppData%\\Epic Games\\Epic Online Services\\UI Helper\\Cache\\GPUCache",
+      "%LocalAppData%\\Epic Games\\EOSOverlay\\BrowserCache\\Cache"
+    ],
+    "BackupPaths": [
+      "%LocalAppData%\\com.epicgames.eglv2\\auth"
+    ],
+    "BackupFileTypesIgnore": null,
+    "BackupFileTypesInclude": null,
+    "UniqueIdPath": "JSON_SELECT::%LocalAppData%\\com.epicgames.eglv2\\auth\\access-token-prod.dpapi::account_id",
+    "UniqueIdType": 8,
+    "AllFilesRequired": true
+  },
+  {
     "FullName": "Ubisoft",
     "Icon": "Ubisoft",
     "Platform": 16,
@@ -38,11 +76,13 @@
     "ExesToEnd": [ "upc.exe", "UplayService.exe", "UplayWebCore.exe" ],
     "LoginFiles": {
       "%Platform_Folder%\\logs\\launcher_log.txt": "logs\\launcher_log.txt",
+      "%LocalAppData%\\Ubisoft Game Launcher\\ConnectSecureStorage.dat": "ConnectSecureStorage.dat",
       "%LocalAppData%\\Ubisoft Game Launcher\\settings.yaml": "settings.yaml",
+      "%LocalAppData%\\Ubisoft Game Launcher\\user.vdat": "user.vdat",
       "%LocalAppData%\\Ubisoft Game Launcher\\user.dat": "user.dat"
     },
     "ClearPaths": [ "SAME_AS_LOGIN_FILES" ],
-    "ProfilePicPath": "%Platform_Folder%\\cache\\avatars\\%UniqueId%_256.png",
+    "ProfilePicPath": "https://avatars.ubisoft.com/%UniqueId%/default_256_256.png",
     "CachePaths": [
       "%Platform_Folder%\\cache\\achievements",
       "%Platform_Folder%\\cache\\assets",
@@ -56,7 +96,7 @@
     "BackupFileTypesIgnore": null,
     "BackupFileTypesInclude": null,
     "UniqueIdPath": "%Platform_Folder%\\logs\\launcher_log.txt",
-    "UniqueIdRegex": "(?<=User: ).*",
+    "UniqueIdRegex": "(?s).*User:\\s+([0-9a-fA-F-]{36})",
     "UniqueIdType": 3
   },
   {
@@ -64,13 +104,18 @@
     "Icon": "EADesktop",
     "Platform": 8,
     "IsExitBeforeInteract": true,
+    "IsExitBeforeSave": true,
     "DefaultExePath": "%ProgramFiles%\\Electronic Arts\\EA Desktop\\EA Desktop\\EADesktop.exe",
     "ExeExtraArgs": null,
     "PlatformIds": [ "ea", "eadesktop" ],
     "ExesToEnd": [ "EADesktop.exe", "EABackgroundService.exe" ],
     "ClearPaths": [ "SAME_AS_LOGIN_FILES" ],
+    "RequiredLoginFiles": [
+      "%LocalAppData%\\Electronic Arts\\EA Desktop\\cookie.ini"
+    ],
     "LoginFiles": {
-      "%LocalAppData%\\Electronic Arts\\EA Desktop\\": "LocalAppData\\"
+      "%LocalAppData%\\Electronic Arts\\EA Desktop\\": "LocalAppData\\",
+      "%ProgramData%\\EA Desktop\\": "ProgramData\\"
     },
     "CachePaths": [
       "%LocalAppData%\\EADesktop\\QtWebEngine\\Default\\GPUCache",
@@ -85,13 +130,14 @@
     ],
     "BackupFileTypesInclude": null,
     "UniqueIdPath": "%LocalAppData%\\Electronic Arts\\EA Desktop\\telemetry.ini",
-    "UniqueIdRegex": "(?<=\\=).*",
+    "UniqueIdRegex": "=([^\\r\\n]*)",
     "UniqueIdType": 3
   },
   {
     "FullName": "Riot Games",
     "Icon": "RiotGames",
     "Platform": 8192,
+    "IsExitBeforeInteract": true,
     "PlatformIds": [ "r", "riot", "riotgames" ],
     "DefaultExePath": "C:\\Riot Games\\Riot Client\\RiotClientServices.exe",
     "ExesToEnd": [
@@ -107,7 +153,6 @@
       "%LocalAppData%\\Riot Games\\Riot Client\\Data\\Cookies": "Cookies",
       "%LocalAppData%\\Riot Games\\Riot Client\\Data\\Sessions": "Sessions",
       "%LocalAppData%\\Riot Games\\Riot Client\\Data\\RiotClientPrivateSettings.yaml": "RiotClientPrivateSettings.yaml",
-      "%LocalAppData%\\Riot Games\\Riot Client\\Data\\RiotGamesPrivateSettings.yaml": "RiotGamesPrivateSettings.yaml",
       "%LocalAppData%\\Riot Games\\Riot Client\\Config\\RiotClientSettings.yaml": "RiotClientSettings.yaml",
       "%LocalAppData%\\Riot Games\\Riot Client\\WattToolkit.id": "WattToolkit.id"
     },
@@ -129,8 +174,20 @@
     ],
     "ClearPaths": [ "SAME_AS_LOGIN_FILES" ],
     "LoginFiles": {
-      "%LocalAppData%\\Rockstar Games\\Launcher\\settings_user.dat": "settings_user.dat",
+      "%ProgramData%\\Rockstar Games\\Launcher\\marketing_promos.dat": "marketing_promos.dat",
+      "%ProgramData%\\Rockstar Games\\Launcher\\recognised_titles.dat": "recognised_titles.dat",
+      "%ProgramData%\\Rockstar Games\\Launcher\\service_log.txt": "service_log.txt",
       "%ProgramData%\\Rockstar Games\\Launcher\\settings_machine.dat": "settings_machine.dat",
+      "%ProgramData%\\Rockstar Games\\Launcher\\svc_events.json": "pdta_svc_events.json",
+      "%ProgramData%\\Rockstar Games\\Launcher\\titles.dat": "titles.dat",
+      "%LocalAppData%\\Rockstar Games\\Launcher\\service_user_log.txt": "service_user_log.txt",
+      "%LocalAppData%\\Rockstar Games\\Launcher\\settings_user.dat": "settings_user.dat",
+      "%LocalAppData%\\Rockstar Games\\Launcher\\svc_events.json": "lad_svc_events.json",
+      "%LocalAppData%\\Rockstar Games\\Launcher\\CrashLogs\\settings.dat": "settings.dat",
+      "%Documents%\\Rockstar Games\\Social Club\\ipc.log": "ipc.log",
+      "%Documents%\\Rockstar Games\\Social Club\\socialclub_launcher.log": "socialclub_launcher.log",
+      "%Documents%\\Rockstar Games\\Social Club\\Cache\\Images\\AvatarCache\\cache.dat": "AvatarCache.dat",
+      "%Documents%\\Rockstar Games\\Social Club\\Launcher\\Renderer\\*": "Renderer\\",
       "%Documents%\\Rockstar Games\\Social Club\\Profiles\\*": "Profiles\\",
       "%ProgramData%\\Rockstar Games\\WattToolkit.id": "WattToolkit.id"
     },
@@ -138,6 +195,7 @@
       "%Documents%\\Rockstar Games\\Social Club\\Launcher\\Renderer\\Cache\\f_*"
     ],
     "IsExitBeforeInteract": true,
+    "IsExitBeforeSave": true,
     "UniqueIdPath": "%ProgramData%\\Rockstar Games\\WattToolkit.id",
     "UniqueIdType": 1
   },
@@ -149,19 +207,21 @@
     "DefaultExePath": "%ProgramFiles(x86)%\\Battle.net\\Battle.net.exe",
     "ExesToEnd": [ "Battle.net" ],
     "ClearPaths": [
-      "JSON_SELECT_FIRST,::%AppData%\\Battle.net\\Battle.net.config::$.Client.SavedAccountNames",
-      "%AppData%\\Battle.net\\WattToolkit.id"
+      "JSON_EMPTY_VALUE::%AppData%\\Battle.net\\Battle.net.config::$.Client.SavedAccountNames"
+    ],
+    "AddNewFilesToClear": [
+      "%LocalAppData%\\Battle.net\\BrowserCaches\\common\\Network\\Cookies",
+      "%LocalAppData%\\Battle.net\\BrowserCaches\\common\\Network\\Cookies-journal",
+      "%LocalAppData%\\Battle.net\\BrowserCaches\\common\\Network\\Cookies-wal",
+      "%LocalAppData%\\Battle.net\\BrowserCaches\\common\\Network\\Cookies-shm"
     ],
     "LoginFiles": {
-      "JSON_SELECT_FIRST,::%AppData%\\Battle.net\\Battle.net.config::$.Client.SavedAccountNames": "email.json",
-      "JSON_SELECT_FIRST,::%AppData%\\Battle.net\\Battle.net.config::$..Services.LastLoginRegion": "LastLoginRegion",
-      "JSON_SELECT_FIRST,::%AppData%\\Battle.net\\Battle.net.config::$..Services.LastLoginAddress": "LastLoginAddress",
-      "JSON_SELECT_FIRST,::%AppData%\\Battle.net\\Battle.net.config::$..Services.LastLoginTassadar": "LastLoginTassadar",
-      "%AppData%\\Battle.net\\WattToolkit.id": "WattToolkit.id"
+      "JSON_SELECT_FIRST,::%AppData%\\Battle.net\\Battle.net.config::$.Client.SavedAccountNames": "email.json"
     },
     "IsExitBeforeInteract": true,
-    "UniqueIdPath": "%AppData%\\Battle.net\\WattToolkit.id",
-    "UniqueIdType": 1,
+    "UniqueIdPath": "%AppData%\\Battle.net\\Battle.net.config::$.Client.SavedAccountNames",
+    "UniqueIdRegex": ",",
+    "UniqueIdType": 5,
     "AllFilesRequired": true
   },
   {
@@ -185,19 +245,21 @@
       "%ProgramData%\\GOG.com\\Galaxy\\webcache\\common\\Session Storage\\*.log": "ProgramData\\Session Storage\\",
       "%ProgramData%\\GOG.com\\Galaxy\\webcache\\common\\Session Storage\\*.ldb": "ProgramData\\Session Storage\\",
       "%ProgramData%\\GOG.com\\Galaxy\\webcache\\common\\Cookies": "ProgramData\\Cookies",
-      "%ProgramData%\\GOG.com\\Galaxy\\storage\\*": "ProgramData\\storage\\",
+      "%ProgramData%\\GOG.com\\Galaxy\\storage\\etags.db": "ProgramData\\storage\\etags.db",
+      "%ProgramData%\\GOG.com\\Galaxy\\storage\\galaxy-2.0.db*": "ProgramData\\storage\\",
       "%ProgramData%\\GOG.com\\Galaxy\\config.json": "ProgramData\\config.json"
     },
+    "IsExitBeforeInteract": true,
     "ProfilePicPath": "%ProgramData%\\GOG.com\\Galaxy\\webcache\\%UniqueId%\\user\\%LARGEST%.jpg",
     "CachePaths": [
-      "C:\\Program Files (x86)\\GOG Galaxy\\GPUCache",
+      "%ProgramFiles(x86)%\\GOG Galaxy\\GPUCache",
       "%ProgramData%\\GOG.com\\Galaxy\\webcache\\common\\Cache",
       "%ProgramData%\\GOG.com\\Galaxy\\webcache\\common\\GPUCache"
     ],
     "BackupPaths": [
       "%LocalAppData%\\GOG.com\\Galaxy\\Configuration\\"
     ],
-    "UniqueIdFile": "HKCU\\Software\\GOG.com\\Galaxy\\settings:userId",
+    "UniqueIdPath": "REG:HKCU\\Software\\GOG.com\\Galaxy\\settings:userId",
     "UniqueIdType": 2
   },
   {
@@ -208,27 +270,33 @@
     "DefaultExePath": "%LocalAppData%\\Discord\\Update.exe",
     "ExeExtraArgs": "--processStart Discord.exe",
     "ExesToEnd": [ "Discord.exe" ],
-    "PathListToClear": [ "SAME_AS_LOGIN_FILES" ],
+    "ClearPaths": [ "SAME_AS_LOGIN_FILES" ],
     "LoginFiles": {
+      "%AppData%\\discord\\blob_storage": "blob_storage\\",
+      "%AppData%\\discord\\Cache\\index": "Cache\\index",
+      "%AppData%\\discord\\Cache\\data_*": "Cache\\",
+      "%AppData%\\discord\\Code Cache\\js\\index-dir\\the-real-index": "Code Cache\\js\\index-dir\\the-real-index",
+      "%AppData%\\discord\\DawnGraphiteCache\\data_*": "DawnGraphiteCache\\",
+      "%AppData%\\discord\\DawnWebGPUCache\\data_*": "DawnWebGPUCache\\",
+      "%AppData%\\discord\\GPUCache\\data_*": "GPUCache\\",
+      "%AppData%\\discord\\Local Storage\\leveldb\\": "Local Storage\\leveldb\\",
+      "%AppData%\\discord\\Network\\": "Network\\",
+      "%AppData%\\discord\\sentry\\": "sentry\\",
+      "%AppData%\\discord\\Service Worker\\CacheStorage": "Service Worker\\CacheStorage\\",
+      "%AppData%\\discord\\Session Storage\\": "Session Storage\\",
+      "%AppData%\\discord\\shared_proto_db\\": "shared_proto_db\\",
       "%AppData%\\discord\\settings.json": "settings.json",
       "%AppData%\\discord\\Network Persistent State": "Network Persistent State",
       "%AppData%\\discord\\Preferences": "Preferences",
       "%AppData%\\discord\\TransportSecurity": "TransportSecurity",
-      "%AppData%\\discord\\Cache\\index": "Cache\\index",
-      "%AppData%\\discord\\Cache\\data_*": "Cache\\",
-      "%AppData%\\discord\\Code Cache\\js\\index-dir\\the-real-index": "Code Cache\\js\\index-dir\\the-real-index",
-      "%AppData%\\discord\\GPUCache\\index": "GPUCache\\index",
-      "%AppData%\\discord\\Local Storage\\leveldb": "Local Storage\\leveldb\\",
-      "%AppData%\\discord\\Session Storage\\*.log": "Session Storage\\",
-      "%AppData%\\discord\\Session Storage\\*.ldb": "Session Storage\\",
-      "%AppData%\\discord\\blob_storage": "blob_storage\\",
       "%AppData%\\discord\\WattToolkit.id": "WattToolkit.id"
     },
     "IsExitBeforeInteract": true,
+    "IsExitBeforeSave": true,
     "CachePaths": [
       "%AppData%\\discord\\Cache\\f_*"
     ],
-    "UniqueIdFile": "%AppData%\\discord\\WattToolkit.id",
+    "UniqueIdPath": "%AppData%\\discord\\WattToolkit.id",
     "UniqueIdType": 1
   }
 ]
