@@ -10,7 +10,7 @@ public class SettingsGenerator : ISourceGenerator
 {
     public void Execute(GeneratorExecutionContext context)
     {
-        // retreive the populated receiver 
+        // retrieve the populated receiver 
         if (!(context.SyntaxReceiver is SettingsGenerationReceiver receiver))
             return;
 
