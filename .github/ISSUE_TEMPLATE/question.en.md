@@ -1,7 +1,7 @@
 ---
-name: "(English)Question \U0001F9D0"
+name: "(English)Question 🧐"
 about: Questions about using the program or need help
-title: "\U0001F9D0[Question] Please enter a title"
+title: "🧐[Question] Please enter a title"
 labels: question
 assignees: ''
 

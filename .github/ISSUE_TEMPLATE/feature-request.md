@@ -1,7 +1,7 @@
 ---
-name: "Feature request \U0001F451"
+name: "Feature request 👑"
 about: 对程序的需求或建议 / Suggest an idea for program
-title: "\U0001F451[Enhancement] "
+title: "👑[Enhancement] "
 labels: enhancement
 assignees: ''
 
